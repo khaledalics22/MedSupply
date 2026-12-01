@@ -3,9 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Product, Store } from '../../utils/types';
 import styles from './styles';
 import { useAppState } from '../../state/app_state';
-import { t } from '../../i18n';
+import { t, type LanguageCode } from '../../i18n';
 
 export type ProductCardProps = {
+  language?: LanguageCode;
   product: Product;
   store?: Store;
   manufacturerName?: string;
@@ -23,6 +24,7 @@ export type ProductCardProps = {
 };
 
 export default function ProductCard({
+  language: languageProp,
   product,
   store,
   manufacturerName,
@@ -38,12 +40,17 @@ export default function ProductCard({
   isFavorite = false,
   onToggleFavorite,
 }: ProductCardProps) {
-  const { language } = useAppState();
+  const appState = useAppState();
+  const language = languageProp ?? appState.language;
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
   const consumerPrice = product.consumerPrice;
   const pharmacyPrice = product.pharmacyPriceAfterDiscount;
   const discount = product.discountPercentage;
   const sellerName = store?.name ?? manufacturerName;
   const variantText = [product.dosage, product.packageSize, product.variant].filter(Boolean).join(' • ');
+  const currency = t('currencyEGP', language);
 
   return (
     <View style={styles.container}>
@@ -55,22 +62,22 @@ export default function ProductCard({
 
       <TouchableOpacity activeOpacity={0.8} onPress={onPress}>
         <Image source={{ uri: product.image ?? 'https://picsum.photos/seed/product/120' }} style={styles.image} />
-        <Text style={styles.name} numberOfLines={1}>{product.name}</Text>
-        {variantText ? <Text style={styles.variantText} numberOfLines={1}>{variantText}</Text> : null}
-        {showDescription && <Text style={styles.description} numberOfLines={2}>{product.description ?? t('noDescriptionAvailable', language)}</Text>}
-        {showStore && sellerName && <Text style={styles.storeName} numberOfLines={1}>{sellerName}</Text>}
+        <Text style={[styles.name, { textAlign, writingDirection: textDirection }]} numberOfLines={1}>{product.name}</Text>
+        {variantText ? <Text style={[styles.variantText, { textAlign, writingDirection: textDirection }]} numberOfLines={1}>{variantText}</Text> : null}
+        {showDescription && <Text style={[styles.description, { textAlign, writingDirection: textDirection }]} numberOfLines={2}>{product.description ?? t('noDescriptionAvailable', language)}</Text>}
+        {showStore && sellerName && <Text style={[styles.storeName, { textAlign, writingDirection: textDirection }]} numberOfLines={1}>{sellerName}</Text>}
       </TouchableOpacity>
 
       <View style={styles.priceRow}>
         <View>
-          {consumerPrice > pharmacyPrice && <Text style={styles.originalPrice}>{consumerPrice} EGP</Text>}
-          <Text style={styles.price}>{pharmacyPrice} EGP</Text>
+          {consumerPrice > pharmacyPrice && <Text style={styles.originalPrice}>{consumerPrice} {currency}</Text>}
+          <Text style={styles.price}>{pharmacyPrice} {currency}</Text>
         </View>
         {showDiscount && discount > 0 && <Text style={styles.discountBadge}>-{discount}%</Text>}
       </View>
 
       {!product.isAvailable || product.stockQuantity <= 0 ? (
-        <View style={styles.unavailableButton}><Text style={styles.unavailableText}>{t('outOfStock', language)}</Text></View>
+        <View style={styles.unavailableButton}><Text style={[styles.unavailableText, { writingDirection: textDirection }]}>{t('outOfStock', language)}</Text></View>
       ) : cartQuantity > 0 && onDecreaseQuantity && onIncreaseQuantity ? (
         <View style={styles.quantityRow}>
           <TouchableOpacity onPress={onDecreaseQuantity} style={styles.quantityButton} activeOpacity={0.8}><Text style={styles.quantityButtonText}>-</Text></TouchableOpacity>
@@ -84,7 +91,7 @@ export default function ProductCard({
           </TouchableOpacity>
         </View>
       ) : onAddToCart ? (
-        <TouchableOpacity onPress={onAddToCart} style={styles.addButton} activeOpacity={0.8}><Text style={styles.addButtonText}>{t('addToCart', language)}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={onAddToCart} style={styles.addButton} activeOpacity={0.8}><Text style={[styles.addButtonText, { writingDirection: textDirection }]}>{t('addToCart', language)}</Text></TouchableOpacity>
       ) : null}
     </View>
   );

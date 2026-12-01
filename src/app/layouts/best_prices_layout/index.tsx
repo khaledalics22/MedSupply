@@ -6,7 +6,7 @@ import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
-import { type LanguageCode } from '../../i18n';
+import { t, type LanguageCode } from '../../i18n';
 import styles from './styles';
 
 export default function BestPricesLayout({ language, onBack, onProductSelected }: { language: LanguageCode; onBack: () => void; onProductSelected?: (productId: string) => void }) {
@@ -19,14 +19,15 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
   const [stores, setStores] = useState<import('../../models/data_types').Store[]>([]);
   const [manufacturers, setManufacturers] = useState<import('../../models/data_types').Factory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
+  const textDirection = language === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
         setLoading(true);
-        setError('');
+        setError(false);
         const [items, storeItems, manufacturerItems] = await Promise.all([
           database.getAvailableProductsAsync(),
           database.getActiveStoresAsync(),
@@ -36,8 +37,8 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
         setAvailableProducts(items);
         setStores(storeItems);
         setManufacturers(manufacturerItems);
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : 'Unable to load best prices.');
+      } catch {
+        if (active) setError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -68,11 +69,11 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
         return {
           key: product.id,
           product,
-          sellerName: product.sellerType === 'store' ? store?.name ?? 'Store' : manufacturerName ?? 'Manufacturer',
+          sellerName: product.sellerType === 'store' ? store?.name ?? t('store', language) : manufacturerName ?? t('manufacturer', language),
           store,
         };
       });
-  }, [availableProducts, database, manufacturers, stores]);
+  }, [availableProducts, manufacturers, stores, language]);
 
   const filtered = useMemo(() => {
     const normalized = debouncedQuery.trim().toLowerCase();
@@ -88,9 +89,9 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
   if (loading) {
     return (
       <View style={styles.container}>
-        <AppHeader onBack={onBack} title="Best Prices" />
-        <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder="Search products..." /></View>
-        <Text style={styles.emptyState}>Loading best prices...</Text>
+        <AppHeader language={language} onBack={onBack} title={t('bestPrices', language)} />
+        <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} /></View>
+        <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('loadingBestPrices', language)}</Text>
       </View>
     );
   }
@@ -98,38 +99,38 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
   if (error) {
     return (
       <View style={styles.container}>
-        <AppHeader onBack={onBack} title="Best Prices" />
-        <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder="Search products..." /></View>
-        <Text style={styles.emptyState}>{error}</Text>
+        <AppHeader language={language} onBack={onBack} title={t('bestPrices', language)} />
+        <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} /></View>
+        <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('unableLoadBestPrices', language)}</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <AppHeader onBack={onBack} title="Best Prices" />
-      <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder="Search products..." /></View>
+      <AppHeader language={language} onBack={onBack} title={t('bestPrices', language)} />
+      <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} /></View>
       <View style={styles.filterRow}>
         <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceAsc')} style={[styles.filterButton, sortMode === 'priceAsc' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, sortMode === 'priceAsc' && styles.filterButtonTextActive]}>Lowest price</Text>
+          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceAsc' && styles.filterButtonTextActive]}>{t('lowestPrice', language)}</Text>
         </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceDesc')} style={[styles.filterButton, sortMode === 'priceDesc' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, sortMode === 'priceDesc' && styles.filterButtonTextActive]}>Highest price</Text>
+          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceDesc' && styles.filterButtonTextActive]}>{t('highestPrice', language)}</Text>
         </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('discount')} style={[styles.filterButton, sortMode === 'discount' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, sortMode === 'discount' && styles.filterButtonTextActive]}>Discount</Text>
+          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'discount' && styles.filterButtonTextActive]}>{t('discount', language)}</Text>
         </TouchableOpacity>
       </View>
-      {loading ? <Text style={styles.emptyState}>Loading products...</Text> : error ? <Text style={styles.emptyState}>{error}</Text> : null}
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.key}
         contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<Text style={styles.emptyState}>No matching products found.</Text>}
+        ListEmptyComponent={<Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('noMatchingProductsFound', language)}</Text>}
         renderItem={({ item }) => {
           const cartItem = cart.find((entry) => entry.productId === item.product.id);
           return (
             <ProductCard
+              language={language}
               product={item.product}
               store={item.store}
               manufacturerName={item.product.sellerType === 'manufacturer' ? item.sellerName : undefined}

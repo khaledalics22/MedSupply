@@ -5,8 +5,7 @@ import AdvertisementCarousel from "../../components/advertisement_carousel";
 import AppHeader from "../../components/app_header";
 import CategoryItem from "../../components/category_item";
 import SearchBar from "../../components/search_bar";
-import { t, type LanguageCode } from "../../i18n";
-import { iocContainer } from "../../models/ioc_container";
+import { getLocalizedCategoryTitle, t, type LanguageCode } from "../../i18n";
 import { CategoryType } from "../../utils/types";
 import styles from "./styles";
 import type { Advertisement } from '../../components/advertisement_carousel';
@@ -35,9 +34,8 @@ export default function Home({
       {
         id: "1",
         type: CategoryType.Specialty,
-        title: "التخصصات",
-        description:
-          "ابحث عن دوائك من خلال التخصص (القلب - العيون -باطنة- ...)",
+        titleKey: "homeSpecialtiesTitle",
+        descriptionKey: "homeSpecialtiesDescription",
         image: "https://picsum.photos/seed/medicines/100",
         route: "specialties",
         sortOrder: 1,
@@ -47,8 +45,8 @@ export default function Home({
       {
         id: "2",
         type: CategoryType.BestPrices,
-        title: "أفضل الأسعار",
-        description: "أفضل الأسعار على الأدوية",
+        titleKey: "homeBestPricesTitle",
+        descriptionKey: "homeBestPricesDescription",
         image: "https://picsum.photos/seed/equipment/100",
         route: "best-prices",
         sortOrder: 2,
@@ -58,8 +56,8 @@ export default function Home({
       {
         id: "3",
         type: CategoryType.Manufacturers,
-        title: "المصانع",
-        description: "ابحث عن المصانع",
+        titleKey: "homeManufacturersTitle",
+        descriptionKey: "homeManufacturersDescription",
         image: "https://picsum.photos/seed/supplies/100",
         route: "manufacturers",
         sortOrder: 3,
@@ -69,8 +67,8 @@ export default function Home({
       {
         id: "4",
         type: CategoryType.Stores,
-        title: "المخازن",
-        description: "ابحث فى المخازن",
+        titleKey: "homeStoresTitle",
+        descriptionKey: "homeStoresDescription",
         image: "https://picsum.photos/seed/devices/100",
         route: "stores",
         sortOrder: 4,
@@ -80,31 +78,26 @@ export default function Home({
       {
         id: "5",
         type: CategoryType.Cosmetics,
-        title: "مستحضرات التجميل",
-        description: "ابحث عن مستحضرات التجميل",
+        titleKey: "homeCosmeticsTitle",
+        descriptionKey: "homeCosmeticsDescription",
         image: "https://picsum.photos/seed/cosmetics/100",
         route: "cosmetics",
         sortOrder: 5,
         itemLayout: "list",
         isActive: true,
       },
-    ];
+    ] as const;
+
     return categories
       .map((category) => ({
         ...category,
-        title:category.title,
-        description: category.description,
+        title: getLocalizedCategoryTitle(category.titleKey, language),
+        description: t(category.descriptionKey, language),
       }))
       .filter((category) => {
-        if (!query.trim()) {
-          return true;
-        }
-
+        if (!query.trim()) return true;
         const pattern = query.trim().toLowerCase();
-        return (
-          category.title.toLowerCase().includes(pattern) ||
-          category.description.toLowerCase().includes(pattern)
-        );
+        return category.title.toLowerCase().includes(pattern) || category.description.toLowerCase().includes(pattern);
       });
   }, [language, query]);
 
@@ -116,9 +109,7 @@ export default function Home({
         <AppHeader
           title="MedSupply"
           language={language}
-          onLanguageToggle={() =>
-            onLanguageChange(language === "en" ? "ar" : "en")
-          }
+          onLanguageToggle={() => onLanguageChange(language === "en" ? "ar" : "en")}
           onNotificationsPress={onNotificationsPress}
           notificationsCount={notificationsCount}
         />
@@ -131,26 +122,27 @@ export default function Home({
         />
       </View>
 
-      {query.trim() === "" && (
-        <AdvertisementCarousel advertisements={advertisements} />
-      )}
+      {query.trim() === "" && <AdvertisementCarousel advertisements={advertisements} />}
 
       <FlatList
-        key={"list"}
+        key={language}
         data={categories}
         numColumns={2}
         keyExtractor={(item) => item.id}
-        columnWrapperStyle={styles.row}
+        columnWrapperStyle={[styles.row, { flexDirection: language === "ar" ? "row-reverse" : "row" }]}
         contentContainerStyle={styles.grid}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <CategoryItem
-            type={item.type}
-            title={item.title}
-            description={item.description}
-            image={item.image}
-            onPress={onCategorySelected}
-          />
+          <View>
+            <CategoryItem
+              type={item.type}
+              title={item.title}
+              description={item.description}
+              image={item.image}
+              language={language}
+              onPress={onCategorySelected}
+            />
+          </View>
         )}
       />
     </View>

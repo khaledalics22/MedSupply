@@ -3,7 +3,7 @@ import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import ProductCard from '../../components/product_card';
-import { type LanguageCode } from '../../i18n';
+import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
@@ -25,14 +25,17 @@ export default function ProductDetailLayout({
   const [manufacturerName, setManufacturerName] = useState<string | undefined>(undefined);
   const [specialtyName, setSpecialtyName] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
         setLoading(true);
-        setError('');
+        setError(false);
         const item = await database.getProductByIdAsync(productId);
         if (!active) return;
         setProduct(item);
@@ -46,8 +49,8 @@ export default function ProductDetailLayout({
         if (item.sellerType === 'store') setStore(provider as import('../../models/data_types').Store | undefined);
         else setManufacturerName((provider as import('../../models/data_types').Factory | undefined)?.name);
         setSpecialtyName(specialty?.name ?? item.specialtyId);
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : 'Unable to load product.');
+      } catch {
+        if (active) setError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -63,7 +66,7 @@ export default function ProductDetailLayout({
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={20} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.title}>Loading product...</Text>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingProduct', language)}</Text>
         </View>
       </View>
     );
@@ -76,9 +79,9 @@ export default function ProductDetailLayout({
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={20} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.title}>Unable to load product</Text>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProductTitle', language)}</Text>
         </View>
-        <Text style={styles.value}>{error}</Text>
+        <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProduct', language)}</Text>
       </View>
     );
   }
@@ -90,7 +93,7 @@ export default function ProductDetailLayout({
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={20} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.title}>Product not found</Text>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('productNotFound', language)}</Text>
         </View>
       </View>
     );
@@ -104,36 +107,37 @@ export default function ProductDetailLayout({
         <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={20} color="#fff" />
         </TouchableOpacity>
-        <Text style={styles.title}>{product.name}</Text>
+        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{product.name}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={{ uri: product.image ?? 'https://picsum.photos/seed/product/200' }} style={styles.image} />
 
-        <Text style={styles.sectionTitle}>Product details</Text>
+        <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('productDetails', language)}</Text>
         <View style={styles.card}>
-          <Text style={styles.label}>Description</Text>
-          <Text style={styles.value}>{product.description ?? 'No description available'}</Text>
-          <Text style={styles.label}>Manufacturer</Text>
-          <Text style={styles.value}>{product.manufacturer ?? 'N/A'}</Text>
-          <Text style={styles.label}>Dosage</Text>
-          <Text style={styles.value}>{product.dosage ?? 'N/A'}</Text>
-          <Text style={styles.label}>Package</Text>
-          <Text style={styles.value}>{product.packageSize ?? 'Standard package'}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('descriptionLabel', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{product.description ?? t('noDescriptionAvailable', language)}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('manufacturerLabel', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{product.manufacturer ?? t('naLabel', language)}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('dosage', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{product.dosage ?? t('naLabel', language)}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('packageSize', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{product.packageSize ?? t('standardPackage', language)}</Text>
           {product.variant ? (
             <>
-              <Text style={styles.label}>Variant</Text>
-              <Text style={styles.value}>{product.variant}</Text>
+              <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('variant', language)}</Text>
+              <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{product.variant}</Text>
             </>
           ) : null}
-          <Text style={styles.label}>Category</Text>
-          <Text style={styles.value}>{specialtyName ?? product.specialtyId}</Text>
-          <Text style={styles.label}>Provider</Text>
-          <Text style={styles.value}>{store?.name ?? manufacturerName ?? 'N/A'}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('categoryLabel', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{specialtyName ?? product.specialtyId}</Text>
+          <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('providerLabel', language)}</Text>
+          <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{store?.name ?? manufacturerName ?? t('naLabel', language)}</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>Seller and purchase</Text>
+        <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('sellerAndPurchase', language)}</Text>
         <ProductCard
+          language={language}
           product={product}
           store={store}
           manufacturerName={manufacturerName}

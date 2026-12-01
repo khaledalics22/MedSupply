@@ -17,7 +17,10 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionFeedback, setActionFeedback] = useState('');
-  const { approveOrder, rejectOrder, completeOrder } = useAppState();
+  const { approveOrder, rejectOrder, completeOrder, language } = useAppState();
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
 
   useEffect(() => {
     let active = true;
@@ -25,10 +28,10 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
     setError('');
     iocContainer.getDatabase().getOrderByIdAsync(orderId)
       .then((item) => { if (active) setOrder(item); })
-      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : 'Unable to load order.'); })
+      .catch(() => { if (active) setError(t('unableLoadOrderFallback', language)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [orderId, refreshVersion]);
+  }, [orderId, refreshVersion, language]);
 
   const groups = useMemo(() => {
     const result = new Map<string, { name: string; type: 'store' | 'manufacturer'; minimum: number; lines: OrderLineSnapshot[] }>();
@@ -41,9 +44,9 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
     return Array.from(result.values());
   }, [order]);
 
-  if (loading) return <View style={styles.container}><View style={styles.header}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={styles.title}>Loading order...</Text></View></View>;
-  if (error) return <View style={styles.container}><View style={styles.header}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={styles.title}>Unable to load order</Text></View><View style={{ padding: 16 }}><Text style={styles.errorText}>{error}</Text><TouchableOpacity style={styles.cancelButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.cancelText}>Retry</Text></TouchableOpacity></View></View>;
-  if (!order) return <View style={styles.container}><View style={styles.header}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={styles.title}>Order not found</Text></View></View>;
+  if (loading) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingOrder', language)}</Text></View></View>;
+  if (error) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOrder', language)}</Text></View><View style={{ padding: 16 }}><Text style={[styles.errorText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.cancelButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('retry', language)}</Text></TouchableOpacity></View></View>;
+  if (!order) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderNotFound', language)}</Text></View></View>;
 
   const submitAction = async () => {
     if (!actionType || submitting) return;
@@ -62,7 +65,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
         return;
       }
       setActionType(null);
-      setActionFeedback(selectedAction === 'approve' ? 'Order approved successfully.' : selectedAction === 'reject' ? 'Order rejected successfully.' : 'Order completed successfully.');
+      setActionFeedback(selectedAction === 'approve' ? t('orderApprovedSuccess', language) : selectedAction === 'reject' ? t('orderRejectedSuccess', language) : t('orderCompletedSuccess', language));
       setRefreshVersion((value) => value + 1);
     } finally {
       setSubmitting(false);
@@ -70,69 +73,77 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={styles.title}>Order Details</Text><View style={styles.headerSpace} /></View>
+    <View style={[styles.container, { direction: textDirection }]}>
+      <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderDetails', language)}</Text><View style={styles.headerSpace} /></View>
       <ScrollView contentContainerStyle={styles.content}>
-        {actionFeedback ? <Text style={styles.feedback}>{actionFeedback}</Text> : null}
-        {actionError ? <View style={styles.errorBox}><Text style={styles.errorText}>{actionError}</Text></View> : null}
+        {actionFeedback ? <Text style={[styles.feedback, { textAlign, writingDirection: textDirection }]}>{actionFeedback}</Text> : null}
+        {actionError ? <View style={styles.errorBox}><Text style={[styles.errorText, { textAlign, writingDirection: textDirection }]}>{actionError}</Text></View> : null}
         <View style={styles.infoCard}>
-          <Text style={styles.orderId}>{order.id}</Text>
-          <Text style={styles.status}>{order.status}</Text>
-          <Info label={t('admin.orderDetail.pharmacist')} value={order.customerName ?? 'Pharmacist'} />
-          <Info label={t('admin.orderDetail.pharmacy')} value={order.pharmacyName ?? 'N/A'} />
-          <Info label={t('admin.orderDetail.email')} value={order.pharmacistEmail ?? 'N/A'} />
-          <Info label={t('admin.orderDetail.phone')} value={order.pharmacistPhone ?? 'N/A'} />
-          <Info label={t('admin.orderDetail.orderDate')} value={formatDate(order.createdAt)} />
-          {order.completedAt ? <Info label={t('admin.orderDetail.completedDate')} value={formatDate(order.completedAt)} /> : null}
-          <Info label={t('admin.orderDetail.subtotalBeforeDiscount')} value={`${(order.subtotalAmount ?? order.totalPrice + order.totalDiscount).toFixed(2)} EGP`} />
-          <Info label={t('admin.orderDetail.discount')} value={`${order.totalDiscount.toFixed(2)} EGP`} />
-          <Info label={t('admin.orderDetail.finalTotal')} value={`${order.totalPrice.toFixed(2)} EGP`} />
-          <Info label={t('admin.orderDetail.totalQuantity')} value={String(order.totalItems)} />
-          <Info label={t('admin.orderDetail.lineCount')} value={String(order.lineCount ?? order.items.length)} />
-          {order.rejectionReason ? <View style={styles.rejection}><Text style={styles.rejectionLabel}>{t('admin.orderDetail.rejectionReason')}</Text><Text style={styles.rejectionText}>{order.rejectionReason}</Text></View> : null}
+          <Text style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{order.id}</Text>
+          <Text style={[styles.status, { textAlign, writingDirection: textDirection }]}>{t(order.status, language)}</Text>
+          <Info language={language} label={t('pharmacistLabel', language)} value={order.customerName ?? t('pharmacistFallback', language)} />
+          <Info language={language} label={t('pharmacyLabel', language)} value={order.pharmacyName ?? t('naLabel', language)} />
+          <Info language={language} label={t('emailLabel', language)} value={order.pharmacistEmail ?? t('naLabel', language)} />
+          <Info language={language} label={t('phoneLabel', language)} value={order.pharmacistPhone ?? t('naLabel', language)} />
+          <Info language={language} label={t('orderDate', language)} value={formatDate(order.createdAt, language)} />
+          {order.completedAt ? <Info language={language} label={t('completedDate', language)} value={formatDate(order.completedAt, language)} /> : null}
+          <Info language={language} label={t('subtotalBeforeDiscount', language)} value={`${(order.subtotalAmount ?? order.totalPrice + order.totalDiscount).toFixed(2)} ${t('currencyEGP', language)}`} />
+          <Info language={language} label={t('discountLabel', language)} value={`${order.totalDiscount.toFixed(2)} ${t('currencyEGP', language)}`} />
+          <Info language={language} label={t('finalTotal', language)} value={`${order.totalPrice.toFixed(2)} ${t('currencyEGP', language)}`} />
+          <Info language={language} label={t('totalQuantity', language)} value={String(order.totalItems)} />
+          <Info language={language} label={t('lineCount', language)} value={String(order.lineCount ?? order.items.length)} />
+          {order.rejectionReason ? <View style={styles.rejection}><Text style={[styles.rejectionLabel, { textAlign, writingDirection: textDirection }]}>{t('rejectionReason', language)}</Text><Text style={[styles.rejectionText, { textAlign, writingDirection: textDirection }]}>{order.rejectionReason}</Text></View> : null}
         </View>
 
-        <Text style={styles.sectionTitle}>{t('admin.orderDetail.providerItems')}</Text>
+        <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('providerItems', language)}</Text>
         {groups.map((group) => {
           const subtotalBefore = group.lines.reduce((sum, line) => sum + (line.consumerPrice ?? line.unitPrice) * line.quantity, 0);
           const subtotalAfter = group.lines.reduce((sum, line) => sum + line.lineTotal, 0);
           const quantity = group.lines.reduce((sum, line) => sum + line.quantity, 0);
           return <View key={`${group.type}-${group.lines[0].sellerId}`} style={styles.providerCard}>
-            <View style={styles.providerHeader}><View><Text style={styles.providerName}>{group.name}</Text><Text style={styles.providerType}>{group.type === 'store' ? t('admin.orderDetail.store') : t('admin.orderDetail.manufacturer')}</Text></View><Text style={styles.providerSubtotal}>{subtotalAfter.toFixed(2)} EGP</Text></View>
-            <Text style={styles.lineMeta}>{t('admin.orderDetail.minimum')}: {group.minimum.toFixed(2)} EGP</Text>
-            <Text style={styles.lineMeta}>{t('admin.orderDetail.subtotalBeforeDiscount')}: {subtotalBefore.toFixed(2)} EGP</Text>
-            <Text style={styles.lineMeta}>{t('admin.orderDetail.subtotalAfterDiscount')}: {subtotalAfter.toFixed(2)} EGP</Text>
-            <Text style={styles.lineMeta}>{t('admin.orderDetail.quantity')}: {quantity} • {t('admin.orderDetail.items')}: {group.lines.length}</Text>
+            <View style={[styles.providerHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+              <View><Text style={[styles.providerName, { textAlign, writingDirection: textDirection }]}>{group.name}</Text><Text style={[styles.providerType, { textAlign, writingDirection: textDirection }]}>{t(group.type, language)}</Text></View>
+              <Text style={[styles.providerSubtotal, { textAlign, writingDirection: textDirection }]}>{subtotalAfter.toFixed(2)} {t('currencyEGP', language)}</Text>
+            </View>
+            <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('minimum', language)}: {group.minimum.toFixed(2)} {t('currencyEGP', language)}</Text>
+            <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('subtotalBeforeDiscount', language)}: {subtotalBefore.toFixed(2)} {t('currencyEGP', language)}</Text>
+            <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('subtotalAfterDiscount', language)}: {subtotalAfter.toFixed(2)} {t('currencyEGP', language)}</Text>
+            <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('quantityLabel', language)}: {quantity} • {t('items', language)}: {group.lines.length}</Text>
             {group.lines.map((line) => <View key={`${line.productId}-${line.sellerId}`} style={styles.line}>
-              <Text style={styles.productName}>{line.productName}</Text>
-              {line.dosage ? <Text style={styles.lineMeta}>{t('admin.orderDetail.dosage')}: {line.dosage}</Text> : null}
-              {line.packageSize ? <Text style={styles.lineMeta}>{t('admin.orderDetail.package')}: {line.packageSize}</Text> : null}
-              {line.variant ? <Text style={styles.lineMeta}>{t('admin.orderDetail.variant')}: {line.variant}</Text> : null}
-              {line.specialtyName ? <Text style={styles.lineMeta}>{t('admin.orderDetail.specialty')}: {line.specialtyName}</Text> : null}
-              <View style={styles.lineGrid}><Text style={styles.lineMeta}>{t('admin.orderDetail.consumer')}: {(line.consumerPrice ?? line.unitPrice).toFixed(2)} EGP</Text><Text style={styles.lineMeta}>{t('admin.orderDetail.discount')}: {line.discountPercentage}%</Text><Text style={styles.lineMeta}>{t('admin.orderDetail.final')}: {(line.pharmacyPriceAfterDiscount ?? line.unitPrice).toFixed(2)} EGP</Text><Text style={styles.lineMeta}>{t('admin.orderDetail.quantity')}: {line.quantity}</Text></View>
-              <Text style={styles.lineMeta}>{t('admin.orderDetail.lineBeforeDiscount')}: {((line.consumerPrice ?? line.unitPrice) * line.quantity).toFixed(2)} EGP</Text>
-              <Text style={styles.lineTotal}>{t('admin.orderDetail.lineAfterDiscount')}: {line.lineTotal.toFixed(2)} EGP</Text>
+              <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{line.productName}</Text>
+              {line.dosage ? <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('dosageLabel', language)}: {line.dosage}</Text> : null}
+              {line.packageSize ? <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('package', language)}: {line.packageSize}</Text> : null}
+              {line.variant ? <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('variant', language)}: {line.variant}</Text> : null}
+              {line.specialtyName ? <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('specialty', language)}: {line.specialtyName}</Text> : null}
+              <View style={[styles.lineGrid, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+                <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('consumerLabel', language)}: {(line.consumerPrice ?? line.unitPrice).toFixed(2)} {t('currencyEGP', language)}</Text>
+                <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('discountLabel', language)}: {line.discountPercentage}%</Text>
+                <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('finalLabel', language)}: {(line.pharmacyPriceAfterDiscount ?? line.unitPrice).toFixed(2)} {t('currencyEGP', language)}</Text>
+                <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('quantityLabel', language)}: {line.quantity}</Text>
+              </View>
+              <Text style={[styles.lineMeta, { textAlign, writingDirection: textDirection }]}>{t('lineBeforeDiscount', language)}: {((line.consumerPrice ?? line.unitPrice) * line.quantity).toFixed(2)} {t('currencyEGP', language)}</Text>
+              <Text style={[styles.lineTotal, { textAlign, writingDirection: textDirection }]}>{t('lineAfterDiscount', language)}: {line.lineTotal.toFixed(2)} {t('currencyEGP', language)}</Text>
             </View>)}
           </View>;
         })}
 
-        {order.status === 'pending' ? <View style={styles.actions}>
-          <TouchableOpacity style={styles.rejectButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('reject'); }}><Text style={styles.rejectText}>{t('admin.orderDetail.rejectOrder')}</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('approve'); }}><Text style={styles.approveText}>{t('admin.orderDetail.approveOrder')}</Text></TouchableOpacity>
+        {order.status === 'pending' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <TouchableOpacity style={styles.rejectButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('reject'); }}><Text style={[styles.rejectText, { textAlign, writingDirection: textDirection }]}>{t('rejectOrder', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('approve'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('approveOrder', language)}</Text></TouchableOpacity>
         </View> : null}
-        {order.status === 'approved' ? <View style={styles.actions}>
-          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('complete'); }}><Text style={styles.approveText}>{t('admin.orderDetail.completeOrder')}</Text></TouchableOpacity>
+        {order.status === 'approved' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('complete'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('completeOrder', language)}</Text></TouchableOpacity>
         </View> : null}
       </ScrollView>
 
       <Modal visible={actionType !== null} transparent animationType="fade" onRequestClose={() => { if (!submitting) setActionType(null); }}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{actionType === 'approve' ? t('admin.orderDetail.approveEntireOrder') : actionType === 'reject' ? t('admin.orderDetail.rejectEntireOrder') : t('admin.orderDetail.completeEntireOrder')}</Text>
-            <Text style={styles.modalText}>{actionType === 'approve' ? t('admin.orderDetail.approveOrderStatus') : actionType === 'reject' ? t('admin.orderDetail.rejectOrderStatus') : t('admin.orderDetail.completeOrderStatus')}</Text>
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => setActionType(null)}><Text style={styles.cancelText}>{t('admin.orderDetail.cancel')}</Text></TouchableOpacity>
-              <TouchableOpacity style={actionType === 'reject' ? styles.confirmReject : actionType === 'complete' ? styles.confirmComplete : styles.confirmApprove} disabled={submitting} onPress={() => void submitAction()}><Text style={styles.confirmText}>{submitting ? t('admin.orderDetail.submitting') : actionType === 'approve' ? t('admin.orderDetail.approve') : actionType === 'reject' ? t('admin.orderDetail.reject') : t('admin.orderDetail.complete')}</Text></TouchableOpacity>
+            <Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{actionType === 'approve' ? t('approveEntireOrder', language) : actionType === 'reject' ? t('rejectEntireOrder', language) : t('completeEntireOrder', language)}</Text>
+            <Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{actionType === 'approve' ? t('approveOrderStatus', language) : actionType === 'reject' ? t('rejectOrderStatus', language) : t('completeOrderStatus', language)}</Text>
+            <View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+              <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => setActionType(null)}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('cancel', language)}</Text></TouchableOpacity>
+              <TouchableOpacity style={actionType === 'reject' ? styles.confirmReject : actionType === 'complete' ? styles.confirmComplete : styles.confirmApprove} disabled={submitting} onPress={() => void submitAction()}><Text style={[styles.confirmText, { textAlign, writingDirection: textDirection }]}>{submitting ? t('submitting', language) : actionType === 'approve' ? t('approve', language) : actionType === 'reject' ? t('reject', language) : t('complete', language)}</Text></TouchableOpacity>
             </View>
           </View>
         </View>
@@ -141,5 +152,5 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) { return <View style={styles.infoRow}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>; }
-function formatDate(date: string) { const parsed = new Date(date); return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString(); }
+function Info({ language, label, value }: { language: 'en' | 'ar'; label: string; value: string }) { const textDirection = language === 'ar' ? 'rtl' : 'ltr'; const textAlign = language === 'ar' ? 'right' : 'left'; return <View style={styles.infoRow}><Text style={[styles.infoLabel, { textAlign, writingDirection: textDirection }]}>{label}</Text><Text style={[styles.infoValue, { textAlign, writingDirection: textDirection }]}>{value}</Text></View>; }
+function formatDate(date: string, language: 'en' | 'ar') { const parsed = new Date(date); return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString(language === 'ar' ? 'ar' : 'en'); }

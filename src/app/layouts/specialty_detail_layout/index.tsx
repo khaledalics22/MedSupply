@@ -5,7 +5,7 @@ import AppHeader from '../../components/app_header';
 import ProductCard from '../../components/product_card';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
-import { type LanguageCode } from '../../i18n';
+import { t, type LanguageCode } from '../../i18n';
 import styles from './styles';
 
 export default function SpecialtyDetailLayout({ specialtyId, language, onBack, onProductSelected }: { specialtyId: string; language: LanguageCode; onBack: () => void; onProductSelected: (productId: string) => void }) {
@@ -16,14 +16,15 @@ export default function SpecialtyDetailLayout({ specialtyId, language, onBack, o
   const [stores, setStores] = useState<import('../../models/data_types').Store[]>([]);
   const [manufacturerNames, setManufacturerNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
+  const textDirection = language === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
         setLoading(true);
-        setError('');
+        setError(false);
         const [specialtyItem, items, storeItems, manufacturerItems] = await Promise.all([
           database.getSpecialtyByIdAsync(specialtyId),
           database.getProductsBySpecialtyAsync(specialtyId),
@@ -36,8 +37,8 @@ export default function SpecialtyDetailLayout({ specialtyId, language, onBack, o
         setStores(storeItems);
         setManufacturerNames(Object.fromEntries(manufacturerItems.map((manufacturer) => [manufacturer.id, manufacturer.name])));
 
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : 'Unable to load specialty.');
+      } catch {
+        if (active) setError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -47,21 +48,30 @@ export default function SpecialtyDetailLayout({ specialtyId, language, onBack, o
   }, [database, specialtyId]);
 
   if (loading) {
-    return <Text>Loading...</Text>;
+    return (
+      <View style={styles.container}>
+        <Text style={[styles.emptyState, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>{t('loading', language)}</Text>
+      </View>
+    );
   }
-
   if (error) {
-    return <Text>Error: {error}</Text>;
+    return (
+      <View style={styles.container}>
+        <Text style={[styles.emptyState, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>
+          {t('errorLabel', language)}: {t('unableLoadSpecialty', language)}
+        </Text>
+      </View>
+    );
   }
 
   return (
     <View style={styles.container}>
-      <AppHeader onBack={onBack} title={specialty?.name ?? 'Specialty'} />
+      <AppHeader language={language} onBack={onBack} title={specialty?.name ?? t('specialtyTitle', language)} />
       <FlatList
         data={products}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<Text style={styles.emptyState}>No matching products found.</Text>}
+        ListEmptyComponent={<Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('noMatchingProductsFound', language)}</Text>}
         renderItem={({ item }) => {
           const cartItem = cart.find((entry) => entry.productId === item.id);
           const store = item.sellerType === 'store' ? stores.find((candidate) => candidate.id === item.sellerId) : undefined;
@@ -69,6 +79,7 @@ export default function SpecialtyDetailLayout({ specialtyId, language, onBack, o
           return (
             <View style={styles.cardWrapper}>
               <ProductCard
+                language={language}
                 product={item}
                 store={store}
                 manufacturerName={manufacturerName}

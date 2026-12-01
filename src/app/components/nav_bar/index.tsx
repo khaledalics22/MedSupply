@@ -38,7 +38,8 @@ export default function NavBar({ active, language, onChange, onLayoutHeight }: N
               key={tab.key}
               style={styles.tab}
               onPress={() => onChange(tab.key)}
-              activeOpacity={0.7}>
+              activeOpacity={0.7}
+              accessibilityLabel={tab.label}>
               <Ionicons name={tab.icon} size={22} color={color} />
               <Text style={[styles.label, { color }]}>{tab.label}</Text>
             </TouchableOpacity>

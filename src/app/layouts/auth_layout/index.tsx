@@ -25,6 +25,9 @@ export default function AuthLayout() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [forgotVisible, setForgotVisible] = useState(false);
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
 
   const resetFeedback = () => { setError(''); setSuccess(''); };
 
@@ -56,8 +59,8 @@ export default function AuthLayout() {
         await register({ fullName, email, phone, password, confirmPassword, pharmacyName, pharmacyAddress });
         setSuccess(t('registrationSubmitted', language));
       }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('authenticationFailed', language));
+    } catch {
+      setError(t('authenticationFailed', language));
     } finally {
       setLoading(false);
     }
@@ -84,7 +87,7 @@ export default function AuthLayout() {
         return true;
       }
       pendingExit.current = true;
-      ToastAndroid.show(language === 'ar' ? 'اضغط رجوع مرة أخرى للخروج.' : 'Press back again to exit.', ToastAndroid.SHORT);
+      ToastAndroid.show(t('pressBackAgain', language), ToastAndroid.SHORT);
       if (exitTimer.current) clearTimeout(exitTimer.current);
       exitTimer.current = setTimeout(() => {
         pendingExit.current = false;
@@ -101,19 +104,14 @@ export default function AuthLayout() {
   }, [mode, language]);
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
-      >
+    <KeyboardAvoidingView style={[styles.root, { direction: textDirection }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
-          <View style={styles.brandRow}>
+          <View style={[styles.brandRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
             <View style={styles.logo}><Ionicons name="medical" size={30} color="#FFFFFF" /></View>
             <View>
-              <Text style={styles.brandName}>MedSupply</Text>
-              <Text style={styles.brandTagline}>Trusted pharmacy marketplace</Text>
+              <Text style={[styles.brandName, { textAlign, writingDirection: textDirection }]}>MedSupply</Text>
+              <Text style={[styles.brandTagline, { textAlign, writingDirection: textDirection }]}>{t('trustedMarketplace', language)}</Text>
             </View>
           </View>
 
@@ -125,83 +123,54 @@ export default function AuthLayout() {
             ))}
           </View>
 
-          <Text style={styles.title}>{mode === 'login' ? t('welcomeBack', language) : t('createAccount', language)}</Text>
-          <Text style={styles.subtitle}>{mode === 'login' ? t('loginSubtitle', language) : t('registerSubtitle', language)}</Text>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{mode === 'login' ? t('welcomeBack', language) : t('createAccount', language)}</Text>
+          <Text style={[styles.subtitle, { textAlign, writingDirection: textDirection }]}>{mode === 'login' ? t('loginSubtitle', language) : t('registerSubtitle', language)}</Text>
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          {success ? <Text style={styles.success}>{success}</Text> : null}
+          {error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{error}</Text> : null}
+          {success ? <Text style={[styles.success, { textAlign, writingDirection: textDirection }]}>{success}</Text> : null}
 
           {mode === 'register' ? (
-            <View style={styles.fieldWrap}>
-              <Text style={styles.label}>{t('fullName', language)}</Text>
-              <View style={styles.inputRow}><TextInput value={fullName} onChangeText={setFullName} placeholder="Ahmed Ali" style={styles.input} autoCapitalize="words" /></View>
-            </View>
+            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('fullName', language)}</Text><View style={styles.inputRow}><TextInput value={fullName} onChangeText={setFullName} placeholder={t('nameExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View></View>
+          ) : null}
+
+          <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('email', language)}</Text><View style={styles.inputRow}><TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" style={[styles.input, { textAlign, writingDirection: textDirection }]} keyboardType="email-address" autoCapitalize="none" /></View></View>
+
+          {mode === 'register' ? (
+            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('phoneNumber', language)}</Text><View style={styles.inputRow}><TextInput value={phone} onChangeText={setPhone} placeholder="+20 100 000 0000" style={[styles.input, { textAlign, writingDirection: textDirection }]} keyboardType="phone-pad" /></View></View>
+          ) : null}
+
+          {mode === 'register' ? (
+            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyName', language)}</Text><View style={styles.inputRow}><TextInput value={pharmacyName} onChangeText={setPharmacyName} placeholder={t('pharmacyExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View></View>
+          ) : null}
+
+          {mode === 'register' ? (
+            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyAddress', language)}</Text><View style={styles.inputRow}><TextInput value={pharmacyAddress} onChangeText={setPharmacyAddress} placeholder={t('addressExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View></View>
           ) : null}
 
           <View style={styles.fieldWrap}>
-            <Text style={styles.label}>{t('email', language)}</Text>
-            <View style={styles.inputRow}><TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" style={styles.input} keyboardType="email-address" autoCapitalize="none" /></View>
-          </View>
-
-          {mode === 'register' ? (
-            <View style={styles.fieldWrap}>
-              <Text style={styles.label}>{t('phoneNumber', language)}</Text>
-              <View style={styles.inputRow}><TextInput value={phone} onChangeText={setPhone} placeholder="+20 100 000 0000" style={styles.input} keyboardType="phone-pad" /></View>
-            </View>
-          ) : null}
-
-          {mode === 'register' ? (
-            <View style={styles.fieldWrap}>
-              <Text style={styles.label}>{t('pharmacyName', language)}</Text>
-              <View style={styles.inputRow}><TextInput value={pharmacyName} onChangeText={setPharmacyName} placeholder="Al-Ahrar Pharmacy" style={styles.input} autoCapitalize="words" /></View>
-            </View>
-          ) : null}
-
-          {mode === 'register' ? (
-            <View style={styles.fieldWrap}>
-              <Text style={styles.label}>{t('pharmacyAddress', language)}</Text>
-              <View style={styles.inputRow}><TextInput value={pharmacyAddress} onChangeText={setPharmacyAddress} placeholder="123 Main St, Heliopolis" style={styles.input} autoCapitalize="words" /></View>
-            </View>
-          ) : null}
-
-          <View style={styles.fieldWrap}>
-            <Text style={styles.label}>{t('password', language)}</Text>
+            <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('password', language)}</Text>
             <View style={styles.inputRow}>
-              <TextInput value={password} onChangeText={setPassword} placeholder={t('password', language)} style={styles.input} secureTextEntry={!showPassword} autoCapitalize="none" />
-              <TouchableOpacity style={styles.iconButton} onPress={() => setShowPassword((current) => !current)} accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
+              <TextInput value={password} onChangeText={setPassword} placeholder={t('password', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} secureTextEntry={!showPassword} autoCapitalize="none" />
+              <TouchableOpacity style={styles.iconButton} onPress={() => setShowPassword((current) => !current)} accessibilityLabel={showPassword ? t('hidePassword', language) : t('showPassword', language)}>
                 <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color="#718096" />
               </TouchableOpacity>
             </View>
           </View>
 
           {mode === 'register' ? (
-            <View style={styles.fieldWrap}>
-              <Text style={styles.label}>{t('confirmPassword', language)}</Text>
-              <View style={styles.inputRow}><TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder={t('confirmPassword', language)} style={styles.input} secureTextEntry={!showPassword} autoCapitalize="none" /></View>
-            </View>
+            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('confirmPassword', language)}</Text><View style={styles.inputRow}><TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder={t('confirmPassword', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} secureTextEntry={!showPassword} autoCapitalize="none" /></View></View>
           ) : (
             <TouchableOpacity style={styles.forgotButton} onPress={() => setForgotVisible(true)}><Text style={styles.forgotText}>{t('forgotPassword', language)}</Text></TouchableOpacity>
           )}
 
-          <TouchableOpacity style={[styles.primaryButton, loading && styles.primaryButtonDisabled]} onPress={() => void submit()} disabled={loading}>
-            <Text style={loading ? styles.loadingText : styles.primaryText}>{loading ? t('pleaseWait', language) : mode === 'login' ? t('login', language) : t('createAccount', language)}</Text>
-          </TouchableOpacity>
+          <TouchableOpacity style={[styles.primaryButton, loading && styles.primaryButtonDisabled]} onPress={() => void submit()} disabled={loading}><Text style={loading ? styles.loadingText : styles.primaryText}>{loading ? t('pleaseWait', language) : mode === 'login' ? t('login', language) : t('createAccount', language)}</Text></TouchableOpacity>
 
-          <View style={styles.switchRow}>
-            <Text style={styles.switchText}>{mode === 'login' ? t('newPharmacist', language) : t('existingAccount', language)}</Text>
-            <TouchableOpacity onPress={switchMode}><Text style={styles.switchLink}>{mode === 'login' ? t('register', language) : t('login', language)}</Text></TouchableOpacity>
-          </View>
+          <View style={styles.switchRow}><Text style={[styles.switchText, { writingDirection: textDirection }]}>{mode === 'login' ? t('newPharmacist', language) : t('existingAccount', language)}</Text><TouchableOpacity onPress={switchMode}><Text style={styles.switchLink}>{mode === 'login' ? t('register', language) : t('login', language)}</Text></TouchableOpacity></View>
         </View>
       </ScrollView>
 
       <Modal visible={forgotVisible} transparent animationType="fade" onRequestClose={() => setForgotVisible(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{t('forgotPassword', language)}</Text>
-            <Text style={styles.modalText}>{t('authenticationFailed', language)}</Text>
-            <TouchableOpacity style={styles.primaryButton} onPress={() => setForgotVisible(false)}><Text style={styles.primaryText}>{t('yes', language)}</Text></TouchableOpacity>
-          </View>
-        </View>
+        <View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{t('forgotPassword', language)}</Text><Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{t('authenticationFailed', language)}</Text><TouchableOpacity style={styles.primaryButton} onPress={() => setForgotVisible(false)}><Text style={styles.primaryText}>{t('yes', language)}</Text></TouchableOpacity></View></View>
       </Modal>
     </KeyboardAvoidingView>
   );

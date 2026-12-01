@@ -29,20 +29,23 @@ export default function Search({ language, onProductSelected }: SearchProps) {
   const [sortMode, setSortMode] = useState<'none' | 'priceAsc' | 'priceDesc' | 'discount'>('none');
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct } = useAppState();
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
 
   const [availableProducts, setAvailableProducts] = useState<import('../../models/data_types').Product[]>([]);
   const [specialties, setSpecialties] = useState<import('../../models/data_types').Specialty[]>([]);
   const [stores, setStores] = useState<import('../../models/data_types').Store[]>([]);
   const [manufacturers, setManufacturers] = useState<import('../../models/data_types').Factory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
         setLoading(true);
-        setError('');
+        setError(false);
         const [specialtyItems, storeItems, manufacturerItems, availableItems] = await Promise.all([
           database.getSpecialtiesAsync(),
           database.getActiveStoresAsync(),
@@ -54,8 +57,8 @@ export default function Search({ language, onProductSelected }: SearchProps) {
         setStores(storeItems);
         setManufacturers(manufacturerItems);
         setAvailableProducts(availableItems);
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : 'Unable to load search products.');
+      } catch {
+        if (active) setError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -118,57 +121,65 @@ export default function Search({ language, onProductSelected }: SearchProps) {
   const activeFilterCount = (providerType !== 'all' ? 1 : 0) + (categoryId !== 'all' ? 1 : 0) + (minDiscount.trim() ? 1 : 0) + (includeOutOfStock ? 1 : 0) + (sortMode !== 'none' ? 1 : 0);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { direction: language === 'ar' ? 'rtl' : 'ltr' }]}>
       <View style={styles.header}>
         <SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} placeholderTextColor="rgba(255,255,255,0.8)" showFilterButton onFilterPress={() => setShowFilterMenu((value) => !value)} />
-        {query.length > 0 ? <TouchableOpacity onPress={() => { setQuery(''); setDebouncedQuery(''); }} style={styles.clearSearch}><Text style={styles.clearSearchText}>{t('clear', language)}</Text></TouchableOpacity> : null}
+        {query.length > 0 ? <TouchableOpacity onPress={() => { setQuery(''); setDebouncedQuery(''); }} style={styles.clearSearch}><Text style={[styles.clearSearchText, { writingDirection: textDirection }]}>{t('clear', language)}</Text></TouchableOpacity> : null}
       </View>
 
       {showFilterMenu ? (
         <View style={styles.dropDownMenu}>
-          <Text style={styles.menuHeader}>{t('sortAndAvailability', language)}</Text>
+          <Text style={[styles.menuHeader, { textAlign, writingDirection: textDirection }]}>{t('sortAndAvailability', language)}</Text>
           {([
-            ['none', 'No sort'], ['priceAsc', 'Lowest pharmacist price'], ['priceDesc', 'Highest pharmacist price'], ['discount', 'Highest discount'],
+            ['none', t('noSort', language)],
+            ['priceAsc', t('lowestPharmacistPrice', language)],
+            ['priceDesc', t('highestPharmacistPrice', language)],
+            ['discount', t('highestDiscount', language)],
           ] as const).map(([value, label]) => (
             <TouchableOpacity key={value} style={[styles.menuOption, sortMode === value && styles.menuOptionSelected]} onPress={() => setSortMode(value)}>
-              <Text style={[styles.menuOptionText, sortMode === value && styles.menuOptionTextSelected]}>{label}</Text>
+              <Text style={[styles.menuOptionText, { textAlign, writingDirection: textDirection }, sortMode === value && styles.menuOptionTextSelected]}>{label}</Text>
             </TouchableOpacity>
           ))}
           <TouchableOpacity style={[styles.menuOption, includeOutOfStock && styles.menuOptionSelected]} onPress={() => setIncludeOutOfStock((current) => !current)}>
-            <Text style={[styles.menuOptionText, includeOutOfStock && styles.menuOptionTextSelected]}>{includeOutOfStock ? 'Including out-of-stock' : 'Include out-of-stock'}</Text>
+            <Text style={[styles.menuOptionText, { textAlign, writingDirection: textDirection }, includeOutOfStock && styles.menuOptionTextSelected]}>{t(includeOutOfStock ? 'includingOutOfStock' : 'includeOutOfStock', language)}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
 
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         {(['all', 'store', 'manufacturer'] as const).map((type) => (
           <TouchableOpacity key={type} style={[styles.filterButton, providerType === type && styles.filterButtonActive]} onPress={() => setProviderType(type)}>
-            <Text style={[styles.filterButtonText, providerType === type && styles.filterButtonTextActive]}>{type === 'all' ? 'All providers' : type === 'store' ? 'Stores' : 'Manufacturers'}</Text>
+            <Text style={[styles.filterButtonText, { textAlign, writingDirection: textDirection }, providerType === type && styles.filterButtonTextActive]}>
+              {type === 'all' ? t('allProviders', language) : type === 'store' ? t('stores', language) : t('manufacturers', language)}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <View style={styles.categoryRow}>
+      <View style={[styles.categoryRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         {(['all', ...specialties.map((item) => item.id)] as const).map((id) => (
           <TouchableOpacity key={id} style={[styles.categoryButton, categoryId === id && styles.categoryButtonActive]} onPress={() => setCategoryId(id)}>
-            <Text style={[styles.categoryText, categoryId === id && styles.categoryTextActive]}>{id === 'all' ? 'All categories' : specialties.find((item) => item.id === id)?.name ?? id}</Text>
+            <Text style={[styles.categoryText, { textAlign, writingDirection: textDirection }, categoryId === id && styles.categoryTextActive]}>
+              {id === 'all' ? t('allCategories', language) : specialties.find((item) => item.id === id)?.name ?? id}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <View style={styles.discountRow}>
-        <Text style={styles.discountLabel}>{t('minimumDiscount', language)}</Text>
+      <View style={[styles.discountRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+        <Text style={[styles.discountLabel, { writingDirection: textDirection }]}>{t('minimumDiscount', language)}</Text>
         <TextInput value={minDiscount} onChangeText={setMinDiscount} keyboardType="numeric" placeholder="0" style={styles.discountInput} />
-        {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearFilters} onPress={clearFilters}><Text style={styles.clearFiltersText}>Clear ({activeFilterCount})</Text></TouchableOpacity> : null}
+        {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearFilters} onPress={clearFilters}><Text style={[styles.clearFiltersText, { writingDirection: textDirection }]}>{t('clearFiltersCount', language, { count: activeFilterCount })}</Text></TouchableOpacity> : null}
       </View>
 
-      {loading ? <Text style={styles.emptyState}>{t('loadingProducts', language)}...</Text> : error ? <Text style={styles.emptyState}>{error}</Text> : null}
+      {loading ? <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('loadingProducts', language)}</Text> : error ? <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('unableLoadSearchProducts', language)}</Text> : null}
 
       <FlatList
+        key={language}
         data={items}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<Text style={styles.emptyState}>{t('noMatchingItems', language)}</Text>}
+        ListEmptyComponent={<Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('noMatchingItems', language)}</Text>}
         renderItem={({ item }) => {
           const cartItem = cart.find((entry) => entry.productId === item.id);
           const store = item.sellerType === 'store' ? stores.find((candidate) => candidate.id === item.sellerId) : undefined;
@@ -176,6 +187,7 @@ export default function Search({ language, onProductSelected }: SearchProps) {
           return (
             <View>
               <ProductCard
+                language={language}
                 product={item}
                 store={store}
                 manufacturerName={manufacturerName}

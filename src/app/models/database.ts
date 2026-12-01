@@ -572,8 +572,8 @@ export function calculatePharmacistPrice(consumerPrice: number, discountPercenta
 
 export const LOW_STOCK_THRESHOLD = 5;
 
-export function getStockStatus(stockQuantity: number, isAvailable: boolean): 'available' | 'low-stock' | 'out-of-stock' {
-  if (stockQuantity <= 0 || !isAvailable) return 'out-of-stock';
-  if (stockQuantity <= LOW_STOCK_THRESHOLD) return 'low-stock';
+export function getStockStatus(stockQuantity: number, isAvailable: boolean): 'available' | 'low_stock' | 'out_of_stock' {
+  if (stockQuantity <= 0 || !isAvailable) return 'out_of_stock';
+  if (stockQuantity <= LOW_STOCK_THRESHOLD) return 'low_stock';
   return 'available';
 }

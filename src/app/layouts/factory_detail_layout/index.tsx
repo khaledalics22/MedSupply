@@ -4,7 +4,7 @@ import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
-import { type LanguageCode } from '../../i18n';
+import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
 import { matchesAnySearch } from '../../utils/search';
@@ -26,11 +26,32 @@ export default function FactoryDetailLayout({
   const [productQuery, setProductQuery] = useState('');
   const [factory, setFactory] = useState<import('../../models/data_types').Factory | undefined>(undefined);
   const [providerProducts, setProviderProducts] = useState<import('../../models/data_types').Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
 
   useEffect(() => {
     let active = true;
-    database.getFactoryByIdAsync(factoryId).then((item) => { if (active) setFactory(item); });
-    database.getProductsByManufacturerAsync(factoryId).then((items) => { if (active) setProviderProducts(items); });
+    const load = async () => {
+      try {
+        setLoading(true);
+        setError(false);
+        const [item, items] = await Promise.all([
+          database.getFactoryByIdAsync(factoryId),
+          database.getProductsByManufacturerAsync(factoryId),
+        ]);
+        if (!active) return;
+        setFactory(item);
+        setProviderProducts(items);
+      } catch {
+        if (active) setError(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
     return () => { active = false; };
   }, [database, factoryId]);
 
@@ -38,12 +59,38 @@ export default function FactoryDetailLayout({
     return providerProducts.filter((product) => matchesAnySearch([product.name, product.description, product.dosage, product.packageSize], productQuery));
   }, [providerProducts, productQuery]);
 
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
+            <Ionicons name="arrow-back" size={20} color="#fff" />
+          </TouchableOpacity>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingFactoryDetail', language)}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
+            <Ionicons name="arrow-back" size={20} color="#fff" />
+          </TouchableOpacity>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadFactoryDetail', language)}</Text>
+        </View>
+      </View>
+    );
+  }
+
   if (!factory || factory.status !== 'active') {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
-          <Text style={styles.title}>Factory not found</Text>
+          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('factoryNotFound', language)}</Text>
         </View>
       </View>
     );
@@ -53,22 +100,22 @@ export default function FactoryDetailLayout({
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
-        <Text style={styles.title}>{factory.name}</Text>
+        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{factory.name}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={{ uri: factory.image ?? 'https://picsum.photos/seed/factory/240' }} style={styles.image} />
 
         <View style={styles.infoCard}>
-          <Text style={styles.name}>{factory.name}</Text>
-          <Text style={styles.description}>{factory.description ?? 'No description available.'}</Text>
-          <Text style={styles.detail}>Location: {typeof factory.location === 'string' ? factory.location : 'Location unavailable'}</Text>
-          <Text style={styles.detail}>Certification: {factory.certification}</Text>
-          <Text style={styles.detail}>Capacity: {factory.productionCapacity}</Text>
+          <Text style={[styles.name, { textAlign, writingDirection: textDirection }]}>{factory.name}</Text>
+          <Text style={[styles.description, { textAlign, writingDirection: textDirection }]}>{factory.description ?? t('noDescriptionAvailable', language)}</Text>
+          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailLocationLabel', language)}: {typeof factory.location === 'string' ? factory.location : t('locationUnavailable', language)}</Text>
+          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCertificationLabel', language)}: {factory.certification}</Text>
+          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCapacityLabel', language)}: {factory.productionCapacity}</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>Factory products</Text>
-        <SearchBar value={productQuery} onChangeText={setProductQuery} placeholder="Search manufacturer products..." />
+        <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('factoryProducts', language)}</Text>
+        <SearchBar value={productQuery} onChangeText={setProductQuery} placeholder={t('searchManufacturerProducts', language)} />
         <View style={styles.listWrap}>
           {products.map((product) => {
             const cartItem = cart.find((entry) => entry.productId === product.id);
@@ -76,6 +123,7 @@ export default function FactoryDetailLayout({
             return (
               <ProductCard
                 key={product.id}
+                language={language}
                 product={product}
                 manufacturerName={factory.name}
                 cartQuantity={cartItem?.quantity ?? 0}
@@ -89,7 +137,7 @@ export default function FactoryDetailLayout({
               />
             );
           })}
-          {products.length === 0 && <Text style={styles.emptyState}>No matching manufacturer products found.</Text>}
+          {products.length === 0 && <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('noMatchingManufacturerProducts', language)}</Text>}
         </View>
       </ScrollView>
     </View>

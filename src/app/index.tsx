@@ -44,8 +44,9 @@ import AdminProductOverviewLayout from './layouts/admin_product_overview_layout'
 import PharmacistManagementLayout from './layouts/pharmacist_management_layout';
 import PharmacistDetailLayout from './layouts/pharmacist_detail_layout';
 import FavoritesLayout from './layouts/favorites_layout';
+import { t, type LanguageCode } from './i18n';
 
-function useDoubleBackToExit(resetKey: string) {
+function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -71,7 +72,7 @@ function useDoubleBackToExit(resetKey: string) {
     }
 
     pendingExit.current = true;
-    ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+    ToastAndroid.show(t('pressBackAgain', language), ToastAndroid.SHORT);
     exitTimer.current = setTimeout(reset, 2000);
     return true;
   };
@@ -196,7 +197,7 @@ function AppContent() {
 
   const showTabBar = !showCart && !showNotifications && !showCheckout && !showFavorites && !selectedProductId && !selectedItem && !selectedSpecialtyId && !selectedCategory;
   const showGlobalCart = tab !== 'profile' && !showFavorites && !showCart && !showCheckout && !showNotifications;
-  const handleDoubleBack = useDoubleBackToExit(`${tab}:${showCart}:${showCheckout}:${showNotifications}:${showFavorites}:${selectedCategory}:${selectedItem?.id}:${selectedSpecialtyId}:${selectedProductId}`);
+  const handleDoubleBack = useDoubleBackToExit(`${tab}:${showCart}:${showCheckout}:${showNotifications}:${showFavorites}:${selectedCategory}:${selectedItem?.id}:${selectedSpecialtyId}:${selectedProductId}`, language);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -238,7 +239,7 @@ function AppContent() {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => { setCartOrigin(tab); setShowCart(true); }}
-          accessibilityLabel={`Cart, ${cartCount} items`}
+          accessibilityLabel={t('cartItems', language, { count: cartCount })}
           style={{ position: 'absolute', right: 18, bottom: showTabBar ? tabBarHeight + 12 : insets.bottom + 18, width: 52, height: 52, borderRadius: 26, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', zIndex: 20, elevation: 8, shadowColor: '#102A43', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }}
         >
           <Ionicons name="cart-outline" size={24} color="#FFFFFF" />

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View } from "react-native";
 
-import { type LanguageCode } from "../../i18n";
+import { t, type LanguageCode } from "../../i18n";
 import styles from "./styles";
 
 type AppHeaderProps = {
@@ -33,6 +33,7 @@ export default function AppHeader({
             activeOpacity={0.8}
             onPress={onBack}
             style={styles.backButton}
+            accessibilityLabel={t('back', language)}
           >
             <Ionicons name="arrow-back" size={20} color="#fff" />
           </TouchableOpacity>
@@ -45,6 +46,7 @@ export default function AppHeader({
             style={styles.languageButton}
             onPress={onLanguageToggle}
             activeOpacity={0.8}
+            accessibilityLabel={t('language', language)}
           >
             <Text style={styles.languageButtonText}>
               {language === "en" ? "AR" : "EN"}
@@ -57,6 +59,7 @@ export default function AppHeader({
             style={styles.notificationButton}
             onPress={onNotificationsPress}
             activeOpacity={0.8}
+            accessibilityLabel={t('notifications', language)}
           >
             <Ionicons name="notifications-outline" size={20} color="#fff" />
             {notificationsCount > 0 && (
@@ -72,6 +75,7 @@ export default function AppHeader({
             style={styles.cartButton}
             onPress={onCartPress}
             activeOpacity={0.8}
+            accessibilityLabel={t('cartItems', language, { count: cartCount })}
           >
             <Ionicons name="cart-outline" size={20} color="#fff" />
             {cartCount > 0 && (
