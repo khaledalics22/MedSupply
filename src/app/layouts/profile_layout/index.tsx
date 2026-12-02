@@ -18,6 +18,7 @@ import { useAppState } from "../../state/app_state";
 import { useAuthState } from "../../state/auth_state";
 import styles from "./styles";
 import { APP_SURFACE } from "@/app/styles/theme";
+import { ICON_MARGIN } from "expo-router/build/react-navigation/elements/Header/HeaderIcon.js";
 
 export default function ProfileLayout({
   language,
