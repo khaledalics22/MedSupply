@@ -6,7 +6,7 @@ export default StyleSheet.create({
     backgroundColor: APP_BACKGROUND,
   },
   header: {
-    backgroundColor: '#208AEF',
+    backgroundColor: APP_BACKGROUND,
     paddingHorizontal: 16,
     paddingBottom: 0,
     flexShrink: 0,
@@ -58,7 +58,7 @@ export default StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: '#fff',
+    color: '#0000',
     padding: 0,
   },
   sectionTitle: {
