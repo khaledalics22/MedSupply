@@ -26,6 +26,7 @@ export default StyleSheet.create({
     flex: 1,
     color: '#102A43',
     fontSize: 20,
+    paddingHorizontal: 8,
   },
   content: {
     padding: 16,

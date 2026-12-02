@@ -5,7 +5,7 @@ export default StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F8FF' },
   header: { height: 72, backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
   backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center' }, headerSpace: { width: 40 },
+  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center', paddingHorizontal: 8 }, headerSpace: { width: 40 },
   content: { padding: 16, paddingBottom: 32 }, loading: { color: '#718096', textAlign: 'center', marginTop: 40 },
   success: { color: '#16794A', backgroundColor: '#DCFCE7', borderRadius: 10, padding: 12, marginBottom: 12, fontWeight: '700' }, error: { color: '#BE123C', backgroundColor: '#FFF1F2', borderRadius: 10, padding: 12, marginBottom: 12, fontWeight: '700' },
   card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E5EDF7', padding: 14, marginBottom: 12 }, identity: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 }, avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#EEF6FF', alignItems: 'center', justifyContent: 'center' }, identityText: { flex: 1, marginLeft: 12 }, name: { color: '#102A43', fontSize: 19, fontWeight: '900' }, statusText: { color: '#208AEF', marginTop: 3, textTransform: 'capitalize', fontWeight: '800' }, sectionTitle: { color: '#102A43', fontSize: 17, fontWeight: '900', marginBottom: 8 },

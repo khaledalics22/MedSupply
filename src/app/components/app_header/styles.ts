@@ -20,6 +20,7 @@ export default StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: 0.3,
+    paddingHorizontal: 8,
   },
   headerActions: {
     flexDirection: 'row',

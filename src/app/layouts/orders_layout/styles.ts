@@ -103,6 +103,7 @@ export default StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
     marginRight: 52,
+    paddingHorizontal: 8,
   },
   detailList: {
     padding: 16,

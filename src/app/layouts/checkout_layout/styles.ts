@@ -9,7 +9,7 @@ export default StyleSheet.create({
     color: '#208AEF',
     
   },
-  title: { flex: 1, color: '#102A43', fontSize: 20 },
+  title: { flex: 1, color: '#102A43', fontSize: 20, paddingHorizontal: 8 },
   summaryCard: {
     backgroundColor: APP_SURFACE,
     borderRadius: 16,

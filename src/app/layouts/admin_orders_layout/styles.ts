@@ -5,7 +5,7 @@ export default StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F8FF' },
   header: { height: 72, backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
   backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center' }, headerSpace: { width: 40 },
+  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center', paddingHorizontal: 8 }, headerSpace: { width: 40 },
   searchRow: { marginHorizontal: 16, marginVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchContainer: { flex: 1, height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#D9E3EF', backgroundColor: '#FFFFFF', alignItems: 'center', paddingHorizontal: 12 },
   searchInput: { flex: 1, height: '100%', color: '#102A43', paddingHorizontal: 8 },

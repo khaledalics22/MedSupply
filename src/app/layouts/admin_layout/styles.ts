@@ -6,7 +6,7 @@ export default StyleSheet.create({
   header: { backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 18, flexDirection: 'row', alignItems: 'center' },
   brandMark: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1, marginLeft: 12, paddingHorizontal: 8 },
-  title: { color: '#102A43', fontSize: 20, fontWeight: '900' },
+  title: { color: '#102A43', fontSize: 20, fontWeight: '900', paddingHorizontal: 8 },
   subtitle: { color: '#718096', marginTop: 2 },
   logoutButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
