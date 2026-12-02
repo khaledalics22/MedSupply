@@ -4,7 +4,7 @@ import { APP_HEADER_BACKGROUND } from '../../styles/theme';
 export default StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F8FF' },
   header: { height: 72, backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center' },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center' }, space: { width: 40 },
   form: { padding: 16, paddingBottom: 32 }, field: { flex: 1, marginBottom: 13 }, label: { color: '#334E68', fontWeight: '800', marginBottom: 7 }, input: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: '#D9E3EF', backgroundColor: '#FFFFFF', color: '#102A43', paddingHorizontal: 14, paddingVertical: 12 }, textArea: { minHeight: 82, textAlignVertical: 'top' }, error: { color: '#C2410C', backgroundColor: '#FFF7ED', borderRadius: 10, padding: 12, marginBottom: 12 },
   suggestions: { backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#D9E3EF', padding: 10, marginBottom: 13 }, suggestionTitle: { color: '#718096', fontSize: 12, fontWeight: '800', marginBottom: 6 }, suggestionRow: { borderTopWidth: 1, borderTopColor: '#EEF4F9', paddingVertical: 8 }, suggestionName: { color: '#102A43', fontWeight: '800' }, suggestionMeta: { color: '#718096', fontSize: 12, marginTop: 2 }, exactMeta: { color: '#C2410C' },

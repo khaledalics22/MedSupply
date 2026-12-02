@@ -44,7 +44,11 @@ export default function StoreDetailLayout({
   const deliveredOrders = useMemo(() => orders.filter((order) => order.sellerType === 'store' && order.sellerId === storeId && order.status === 'completed'), [orders, storeId]);
 
   if (!store || store.status !== 'active') {
-    return <View style={[styles.container, { direction: textDirection }]}><View style={styles.header}><TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{store ? t('storeInactiveText', language) : t('storeNotFound', language)}</Text></View></View>;
+    return (
+      <View style={[styles.container, { direction: textDirection }]}> 
+        <AppHeader title={store ? t('storeInactiveText', language) : t('storeNotFound', language)} language={language} onBack={onBack} />
+      </View>
+    );
   }
 
   const isFavorite = favoriteStores.includes(storeId);

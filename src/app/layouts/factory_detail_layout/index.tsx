@@ -63,13 +63,7 @@ export default function FactoryDetailLayout({
   if (loading) {
     return (
       <View style={styles.container}>
-        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
-            <Ionicons name="arrow-back" size={20} color="#fff" />
-          </TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingFactoryDetail', language)}</Text>
-        </View>
+        <AppHeader title={t('loadingFactoryDetail', language)} language={language} onBack={onBack} />
       </View>
     );
   }
@@ -77,13 +71,7 @@ export default function FactoryDetailLayout({
   if (error) {
     return (
       <View style={styles.container}>
-        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
-            <Ionicons name="arrow-back" size={20} color="#fff" />
-          </TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadFactoryDetail', language)}</Text>
-        </View>
+        <AppHeader title={t('unableLoadFactoryDetail', language)} language={language} onBack={onBack} />
       </View>
     );
   }
@@ -91,22 +79,14 @@ export default function FactoryDetailLayout({
   if (!factory || factory.status !== 'active') {
     return (
       <View style={styles.container}>
-        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('factoryNotFound', language)}</Text>
-        </View>
+        <AppHeader title={t('factoryNotFound', language)} language={language} onBack={onBack} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{factory.name}</Text>
-      </View>
+      <AppHeader title={factory.name} language={language} onBack={onBack} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={{ uri: factory.image ?? 'https://picsum.photos/seed/factory/240' }} style={styles.image} />

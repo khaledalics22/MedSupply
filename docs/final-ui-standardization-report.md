@@ -131,3 +131,12 @@ This pass addressed concrete implementation gaps: remaining custom/header blue s
 - Workspace diagnostics: **No errors found**.
 - Runtime validation attempted with `npm run web -- --host 0.0.0.0`, but Expo/Node startup failed due to missing host GLIBC/GLIBCXX compatibility versions.
 - Therefore RTL/LTR, narrow-screen, status-bar, bottom-navigation, floating-button, and screenshot validation could not be performed and are not claimed.
+
+## Header icon finalization
+
+- Shared header back, language, notification, and cart controls now use solid `#208AEF` backgrounds.
+- Shared header icons and language text use `#FFFFFF`.
+- Admin Dashboard brand/profile/logout controls use solid blue backgrounds with white shapes/icons.
+- Custom Admin, Management, Detail, Profile, Cart, and category back actions use solid blue 40 px controls with white icons.
+- Shared and Profile headers use language-aware back glyphs: `arrow-back` in English and `arrow-forward` in Arabic.
+- The inner shared Header row reverses in Arabic so title/back placement follows RTL.

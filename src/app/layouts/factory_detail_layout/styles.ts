@@ -4,7 +4,7 @@ import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles
 export default StyleSheet.create({
   container: { flex: 1, backgroundColor: APP_BACKGROUND },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, paddingVertical: 14 },
-  backButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   title: { color: '#102A43', fontSize: 20, flex: 1 },
   content: {
     padding: 16,

@@ -16,5 +16,5 @@ export default StyleSheet.create({
   favoriteRow: { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 10, marginTop: 8 }, favoriteName: { color: '#1F2A37', fontWeight: '800' }, favoriteMeta: { color: '#64748B', marginTop: 2 }, empty: { color: '#69798A' },
   logoutButton: { marginHorizontal: 16, marginTop: 14, height: 50, borderRadius: 12, backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 }, logoutText: { color: '#BE123C', fontWeight: '900' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,.55)', justifyContent: 'center', padding: 20 }, modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20 }, modalTitle: { color: '#102A43', fontSize: 20, fontWeight: '900', marginBottom: 12 }, modalActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  adminBackButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginHorizontal: 8 },
+  adminBackButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', marginHorizontal: 8 },
 });

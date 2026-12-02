@@ -96,7 +96,7 @@ export default function ProfileLayout({ language, onBack, onFavorites, mode = 'p
   return (
     <View style={[styles.container, { direction: textDirection }]}>
       <View style={[styles.profileHeader, mode === 'admin' && { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        {mode === 'admin' ? <TouchableOpacity style={styles.adminBackButton} onPress={onBack} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#208AEF" /></TouchableOpacity> : null}
+        {mode === 'admin' ? <TouchableOpacity style={styles.adminBackButton} onPress={onBack} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#FFFFFF" /></TouchableOpacity> : null}
         <View style={styles.avatar}><Ionicons name={profilePicture ? "person" : "person-outline"} size={34} color="#208AEF" /></View>
         <View style={styles.profileHeaderText}><Text style={[styles.name, { textAlign, writingDirection: textDirection }]}>{user?.fullName}</Text><Text style={[styles.email, { textAlign, writingDirection: textDirection }]}>{user?.email}</Text></View>
         {!editing && mode === 'pharmacist' ? <TouchableOpacity style={styles.editButton} onPress={() => { setError(""); setFeedback(""); setEditing(true); }}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editText}>{t('edit', language)}</Text></TouchableOpacity> : null}

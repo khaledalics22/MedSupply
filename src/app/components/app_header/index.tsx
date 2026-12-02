@@ -34,7 +34,7 @@ export default function AppHeader({
 
   return (
     <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row', paddingTop: insets.top + 14 }]}>
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         {onBack && (
           <TouchableOpacity
             activeOpacity={0.8}
@@ -42,7 +42,7 @@ export default function AppHeader({
             style={styles.backButton}
             accessibilityLabel={t('back', resolvedLanguage)}
           >
-            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#208AEF" />
+            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#FFFFFF" />
           </TouchableOpacity>
         )}
         {title && <Text style={styles.title}>{title}</Text>}
@@ -68,7 +68,7 @@ export default function AppHeader({
             activeOpacity={0.8}
             accessibilityLabel={t('notifications', resolvedLanguage)}
           >
-            <Ionicons name="notifications-outline" size={20} color="#208AEF" />
+            <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
             {notificationsCount > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{notificationsCount}</Text>
@@ -84,7 +84,7 @@ export default function AppHeader({
             activeOpacity={0.8}
             accessibilityLabel={t('cartItems', resolvedLanguage, { count: cartCount })}
           >
-            <Ionicons name="cart-outline" size={20} color="#208AEF" />
+            <Ionicons name="cart-outline" size={20} color="#FFFFFF" />
             {cartCount > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{cartCount}</Text>

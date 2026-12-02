@@ -85,12 +85,12 @@ export default StyleSheet.create({
     alignItems: 'center',
   },
   detailBack: {
+    width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,.16)',
+    backgroundColor: '#208AEF',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
   },
   detailBackText: {
     color: '#FFFFFF',
