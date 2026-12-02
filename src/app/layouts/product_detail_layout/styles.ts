@@ -1,9 +1,10 @@
 import { StyleSheet } from 'react-native';
+import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FBFF',
+    backgroundColor: APP_BACKGROUND,
   },
   header: {
     flexDirection: 'row',
@@ -43,7 +44,7 @@ export default StyleSheet.create({
     
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
@@ -62,7 +63,7 @@ export default StyleSheet.create({
     marginTop: 4,
   },
   offerCard: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,

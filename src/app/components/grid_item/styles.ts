@@ -1,12 +1,13 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 16,
-    backgroundColor: '#F2F6FA',
+    width: '100%',
+    height: 220,
+    alignItems: 'stretch',
+    padding: 12,
+    backgroundColor: APP_SURFACE,
     borderRadius: 12,
     shadowRadius: 4,
     shadowColor: '#000',
@@ -15,21 +16,26 @@ export default StyleSheet.create({
     gap: 8,
   },
   image: {
-    width: 56,
-    height: 56,
-    borderRadius: 2,
+    width: '100%',
+    height: 96,
+    borderRadius: 8,
     backgroundColor: '#fff',
   },
   content: {
-    flex: 1,
+    height: 76,
     alignItems: 'flex-start',
+    justifyContent: 'flex-start',
   },
   title: {
+    height: 36,
+    lineHeight: 18,
     fontSize: 14,
     fontWeight: '600',
     color: '#333',
   },
   description: {
+    height: 36,
+    lineHeight: 16,
     fontSize: 12,
     color: '#666',
   },

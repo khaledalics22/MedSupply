@@ -6,6 +6,7 @@ import SearchBar from '../../components/search_bar';
 import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
+import { getLocalizedCategoryName } from '../../utils/category_localization';
 import styles from './styles';
 
 const database = iocContainer.getDatabase();
@@ -143,34 +144,34 @@ export default function Search({ language, onProductSelected }: SearchProps) {
           <TouchableOpacity style={[styles.menuOption, includeOutOfStock && styles.menuOptionSelected]} onPress={() => setIncludeOutOfStock((current) => !current)}>
             <Text style={[styles.menuOptionText, { textAlign, writingDirection: textDirection }, includeOutOfStock && styles.menuOptionTextSelected]}>{t(includeOutOfStock ? 'includingOutOfStock' : 'includeOutOfStock', language)}</Text>
           </TouchableOpacity>
+
+          <View style={[styles.filterRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+            {(['all', 'store', 'manufacturer'] as const).map((type) => (
+              <TouchableOpacity key={type} style={[styles.filterButton, providerType === type && styles.filterButtonActive]} onPress={() => setProviderType(type)}>
+                <Text style={[styles.filterButtonText, { textAlign, writingDirection: textDirection }, providerType === type && styles.filterButtonTextActive]}>{type === 'all' ? t('allProviders', language) : type === 'store' ? t('stores', language) : t('manufacturers', language)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={[styles.categoryRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+            {(['all', ...specialties.map((item) => item.id)] as const).map((id) => {
+              const specialty = specialties.find((item) => item.id === id);
+              return (
+                <TouchableOpacity key={id} style={[styles.categoryButton, categoryId === id && styles.categoryButtonActive]} onPress={() => setCategoryId(id)}>
+                  <Text style={[styles.categoryText, { textAlign, writingDirection: textDirection }, categoryId === id && styles.categoryTextActive]}>{id === 'all' ? t('allCategories', language) : getLocalizedCategoryName(specialty?.legacyId ?? specialty?.id ?? id, language, specialty?.name ?? id)}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={[styles.discountRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+            <Text style={[styles.discountLabel, { writingDirection: textDirection }]}>{t('minimumDiscount', language)}</Text>
+            <TextInput value={minDiscount} onChangeText={setMinDiscount} keyboardType="numeric" placeholder="0" style={styles.discountInput} />
+          </View>
+
+          {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearFilters} onPress={clearFilters}><Text style={[styles.clearFiltersText, { writingDirection: textDirection }]}>{t('clearFiltersCount', language, { count: activeFilterCount })}</Text></TouchableOpacity> : null}
         </View>
       ) : null}
-
-      <View style={[styles.filterRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        {(['all', 'store', 'manufacturer'] as const).map((type) => (
-          <TouchableOpacity key={type} style={[styles.filterButton, providerType === type && styles.filterButtonActive]} onPress={() => setProviderType(type)}>
-            <Text style={[styles.filterButtonText, { textAlign, writingDirection: textDirection }, providerType === type && styles.filterButtonTextActive]}>
-              {type === 'all' ? t('allProviders', language) : type === 'store' ? t('stores', language) : t('manufacturers', language)}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={[styles.categoryRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        {(['all', ...specialties.map((item) => item.id)] as const).map((id) => (
-          <TouchableOpacity key={id} style={[styles.categoryButton, categoryId === id && styles.categoryButtonActive]} onPress={() => setCategoryId(id)}>
-            <Text style={[styles.categoryText, { textAlign, writingDirection: textDirection }, categoryId === id && styles.categoryTextActive]}>
-              {id === 'all' ? t('allCategories', language) : specialties.find((item) => item.id === id)?.name ?? id}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={[styles.discountRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <Text style={[styles.discountLabel, { writingDirection: textDirection }]}>{t('minimumDiscount', language)}</Text>
-        <TextInput value={minDiscount} onChangeText={setMinDiscount} keyboardType="numeric" placeholder="0" style={styles.discountInput} />
-        {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearFilters} onPress={clearFilters}><Text style={[styles.clearFiltersText, { writingDirection: textDirection }]}>{t('clearFiltersCount', language, { count: activeFilterCount })}</Text></TouchableOpacity> : null}
-      </View>
 
       {loading ? <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('loadingProducts', language)}</Text> : error ? <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('unableLoadSearchProducts', language)}</Text> : null}
 

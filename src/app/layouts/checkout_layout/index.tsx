@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t, type LanguageCode } from '../../i18n';
 import { useAppState } from '../../state/app_state';
@@ -26,6 +28,7 @@ export default function CheckoutLayout({
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
   const currency = t('currencyEGP', language);
+  const insets = useSafeAreaInsets();
 
   const providerGroups = new Map<string, { name: string; type: 'store' | 'manufacturer'; items: typeof cart }>();
   cart.forEach((item) => {
@@ -62,7 +65,7 @@ export default function CheckoutLayout({
   return (
     <View style={[styles.container, { direction: textDirection }]}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Text style={styles.backText}>{t('back', language)}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#208AEF" /></TouchableOpacity>
         <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('checkout', language)}</Text>
       </View>
 
@@ -96,7 +99,9 @@ export default function CheckoutLayout({
         <View style={[styles.totalRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={[styles.totalLabel, { writingDirection: textDirection }]}>{t('total', language)}</Text><Text style={styles.totalValue}>{cartTotal.toFixed(2)} {currency}</Text></View>
       </ScrollView>
 
-      <TouchableOpacity activeOpacity={0.8} disabled={submitting || cartMutating || cart.length === 0 || orderConfirmed} onPress={handleReview} style={[styles.confirmButton, (submitting || cartMutating || cart.length === 0 || orderConfirmed) && styles.confirmButtonDisabled]}><Text style={styles.confirmText}>{submitting ? t('placingOrder', language) : orderConfirmed ? t('orderPlaced', language) : t('placeOrder', language)}</Text></TouchableOpacity>
+      <View style={{ paddingBottom: insets.bottom }}>
+        <TouchableOpacity activeOpacity={0.8} disabled={submitting || cartMutating || cart.length === 0 || orderConfirmed} onPress={handleReview} style={[styles.confirmButton, (submitting || cartMutating || cart.length === 0 || orderConfirmed) && styles.confirmButtonDisabled]}><Text style={styles.confirmText}>{submitting ? t('placingOrder', language) : orderConfirmed ? t('orderPlaced', language) : t('placeOrder', language)}</Text></TouchableOpacity>
+      </View>
       {orderConfirmed ? <View style={styles.confirmationMessage}><Text style={[styles.confirmationText, { textAlign, writingDirection: textDirection }]}>{t('thankYou', language)}</Text><Text style={[styles.confirmationText, { textAlign, writingDirection: textDirection }]}>{t('orderId', language)}: {createdOrderId}</Text></View> : null}
 
       <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>

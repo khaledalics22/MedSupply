@@ -61,7 +61,8 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
           ? await rejectOrder(order.id)
           : await completeOrder(order.id);
       if (!result.success) {
-        setActionError(result.errors.join('\n'));
+        console.warn('[AdminOrderDetail] Order action failed', result.errors);
+        setActionError(t('unableLoadOrderFallback', language));
         return;
       }
       setActionType(null);

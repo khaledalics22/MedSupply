@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ProductCard from '../../components/product_card';
 import { t, type LanguageCode } from '../../i18n';
@@ -19,6 +20,7 @@ export default function ProductDetailLayout({
 }) {
   const database = iocContainer.getDatabase();
   const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct } = useAppState();
+  const insets = useSafeAreaInsets();
 
   const [product, setProduct] = useState<import('../../models/data_types').Product | undefined>(undefined);
   const [store, setStore] = useState<import('../../models/data_types').Store | undefined>(undefined);
@@ -64,7 +66,7 @@ export default function ProductDetailLayout({
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={20} color="#fff" />
+            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
           </TouchableOpacity>
           <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingProduct', language)}</Text>
         </View>
@@ -77,7 +79,7 @@ export default function ProductDetailLayout({
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={20} color="#fff" />
+            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
           </TouchableOpacity>
           <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProductTitle', language)}</Text>
         </View>
@@ -91,7 +93,7 @@ export default function ProductDetailLayout({
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={20} color="#fff" />
+            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
           </TouchableOpacity>
           <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('productNotFound', language)}</Text>
         </View>
@@ -105,12 +107,12 @@ export default function ProductDetailLayout({
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={20} color="#fff" />
+          <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
         </TouchableOpacity>
         <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{product.name}</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 16 + insets.bottom }]}>
         <Image source={{ uri: product.image ?? 'https://picsum.photos/seed/product/200' }} style={styles.image} />
 
         <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('productDetails', language)}</Text>

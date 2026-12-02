@@ -26,7 +26,7 @@ This was not changed because this review is read-only. If pharmacist/Admin profi
 - The `profiles_role_status_consistent` constraint assumes every pharmacist has a status and every Admin has no status. This matches the approved model.
 - `stores.deleted_at` and `manufacturers.deleted_at` require inactive status; this is consistent with the proposed soft-deletion behavior.
 - `provider_products.deleted_at` requires unavailable status.
-- Partial uniqueness correctly excludes soft-deleted rows while retaining deactivated and out-of-stock rows.
+- Partial uniqueness correctly excludes soft-deleted rows while retaining deactivated and out_of_stock rows.
 - The `provider_products_source_manufacturer_id` foreign key uses `RESTRICT`, so source manufacturers cannot be hard-deleted while referenced. This is conservative and appropriate for historical metadata.
 
 ## Static Findings
@@ -64,7 +64,7 @@ This was not changed because this review is read-only. If pharmacist/Admin profi
 - Store uniqueness: `(store_id, normalized_name, normalized_dosage)`.
 - Manufacturer uniqueness: `(manufacturer_id, normalized_name, normalized_dosage)`.
 - Both indexes exclude rows with `deleted_at IS NOT NULL`.
-- Deactivated and out-of-stock rows remain protected by uniqueness.
+- Deactivated and out_of_stock rows remain protected by uniqueness.
 
 ### Triggers and dependencies
 

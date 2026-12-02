@@ -1,10 +1,11 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#ddd',
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
   },
   row: {
     flexDirection: 'row',

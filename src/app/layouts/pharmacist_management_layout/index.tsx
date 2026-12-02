@@ -42,12 +42,14 @@ export default function PharmacistManagementLayout({ onBack, onSelected, initial
         <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('pharmacists', language)}</Text>
         <View style={styles.headerSpace} />
       </View>
-      <View style={[styles.searchRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <Ionicons name="search" size={20} color="#718096" />
-        <TextInput value={query} onChangeText={setQuery} placeholder={t('searchPharmacist', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
-        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)}><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
+      <View style={styles.searchRow}>
+        <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <Ionicons name="search" size={20} color="#718096" />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('searchPharmacist', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
+        </View>
+        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
       </View>
-      <FilterPanel visible={showFilters} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setStatus('all')} onApply={() => setShowFilters(false)}>
+      <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setStatus('all')} onApply={() => setShowFilters(false)}>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'pending', 'active', 'rejected', 'inactive'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, status === filter && styles.filterActive]} onPress={() => setStatus(filter)}><Text style={[styles.filterText, { writingDirection: textDirection }, status === filter && styles.filterTextActive]}>{t(filter, language)}{filter === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}</Text></TouchableOpacity>)}</View>
       </FilterPanel>
       {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingPharmacists', language)}</Text> : error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{t('unableLoadPharmacists', language)}</Text> : (

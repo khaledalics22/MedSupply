@@ -170,7 +170,7 @@ export default function AuthLayout() {
       </ScrollView>
 
       <Modal visible={forgotVisible} transparent animationType="fade" onRequestClose={() => setForgotVisible(false)}>
-        <View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{t('forgotPassword', language)}</Text><Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{t('authenticationFailed', language)}</Text><TouchableOpacity style={styles.primaryButton} onPress={() => setForgotVisible(false)}><Text style={styles.primaryText}>{t('yes', language)}</Text></TouchableOpacity></View></View>
+        <View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{t('forgotPassword', language)}</Text><Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{t('passwordResetUnavailable', language)}</Text><TouchableOpacity style={styles.primaryButton} onPress={() => setForgotVisible(false)}><Text style={styles.primaryText}>{t('yes', language)}</Text></TouchableOpacity></View></View>
       </Modal>
     </KeyboardAvoidingView>
   );

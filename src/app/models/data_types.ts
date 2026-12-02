@@ -193,7 +193,7 @@ export interface ProductInput {
   variant?: string;
 }
 
-export type StockStatus = 'available' | 'low-stock' | 'out-of-stock';
+export type StockStatus = 'available' | 'low_stock' | 'out_of_stock';
 
 export interface CheckoutValidationIssue {
   productId: string;

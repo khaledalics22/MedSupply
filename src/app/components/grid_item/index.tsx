@@ -17,11 +17,11 @@ export default function GridItem({ title, description, image, language, onPress 
   return (
     <TouchableOpacity style={styles.container} onPress={onPress} activeOpacity={0.7}>
       <View>
-        <Image source={{ uri: image }} style={styles.image} />
+        <Image source={{ uri: image }} style={styles.image} resizeMode="cover" />
       </View>
       <View style={styles.content}>
-        <Text style={[styles.title, textStyle]} numberOfLines={1}>{title}</Text>
-        <Text style={[styles.description, textStyle]} numberOfLines={1}>{description}</Text>
+        <Text style={[styles.title, textStyle]}>{title}</Text>
+        <Text style={[styles.description, textStyle]}>{description}</Text>
       </View>
     </TouchableOpacity>
   );

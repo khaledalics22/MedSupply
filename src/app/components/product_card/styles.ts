@@ -1,8 +1,9 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#F5F9FF',
+    backgroundColor: APP_SURFACE,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,

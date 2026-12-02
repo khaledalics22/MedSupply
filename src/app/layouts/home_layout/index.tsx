@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
+import { useMemo } from "react";
+import { FlatList, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AdvertisementCarousel from "../../components/advertisement_carousel";
 import AppHeader from "../../components/app_header";
 import CategoryItem from "../../components/category_item";
 import SearchBar from "../../components/search_bar";
-import { getLocalizedCategoryTitle, t, type LanguageCode } from "../../i18n";
+import { t, type LanguageCode } from "../../i18n";
 import { CategoryType } from "../../utils/types";
 import styles from "./styles";
-import type { Advertisement } from '../../components/advertisement_carousel';
 
 type HomeProps = {
   language: LanguageCode;
@@ -27,7 +26,12 @@ export default function Home({
   onNotificationsPress,
   onSearchPress,
 }: HomeProps) {
-  const [query, setQuery] = useState("");
+  const { width: screenWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const columnCount = screenWidth >= 900 ? 4 : screenWidth >= 600 ? 3 : 2;
+  const gap = 12;
+  const horizontalPadding = 16;
+  const cardWidth = (screenWidth - horizontalPadding * 2 - gap * (columnCount - 1)) / columnCount;
 
   const categories = useMemo(() => {
     const categories = [
@@ -91,20 +95,14 @@ export default function Home({
     return categories
       .map((category) => ({
         ...category,
-        title: getLocalizedCategoryTitle(category.titleKey, language),
+        title: t(category.titleKey, language),
         description: t(category.descriptionKey, language),
       }))
-      .filter((category) => {
-        if (!query.trim()) return true;
-        const pattern = query.trim().toLowerCase();
-        return category.title.toLowerCase().includes(pattern) || category.description.toLowerCase().includes(pattern);
-      });
-  }, [language, query]);
-
-  const advertisements: Advertisement[] = [];
+      ;
+  }, [language]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { flex: 1 }]}>
       <View style={styles.header}>
         <AppHeader
           title="MedSupply"
@@ -114,26 +112,24 @@ export default function Home({
           notificationsCount={notificationsCount}
         />
         <SearchBar
-          value={query}
-          onChangeText={setQuery}
           placeholder={t("searchProducts", language)}
           placeholderTextColor="rgba(255,255,255,0.8)"
           onPress={onSearchPress}
+          language={language}
         />
       </View>
 
-      {query.trim() === "" && <AdvertisementCarousel advertisements={advertisements} />}
-
       <FlatList
-        key={language}
+        style={{ flex: 1 }}
+        key={`${language}-${columnCount}`}
         data={categories}
-        numColumns={2}
+        numColumns={columnCount}
         keyExtractor={(item) => item.id}
-        columnWrapperStyle={[styles.row, { flexDirection: language === "ar" ? "row-reverse" : "row" }]}
-        contentContainerStyle={styles.grid}
+        columnWrapperStyle={[styles.row, { flexDirection: language === "ar" ? "row-reverse" : "row", gap }]}
+        contentContainerStyle={[styles.grid, { paddingBottom: 16 + insets.bottom + 62 }]}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <View>
+          <View style={{ width: cardWidth }}>
             <CategoryItem
               type={item.type}
               title={item.title}

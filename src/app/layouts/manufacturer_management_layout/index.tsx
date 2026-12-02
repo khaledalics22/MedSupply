@@ -47,12 +47,14 @@ export default function ManufacturerManagementLayout({ refreshToken = 0, onBack,
         <TouchableOpacity style={styles.addButton} onPress={onAdd}><Ionicons name="add" size={22} color="#FFFFFF" /></TouchableOpacity>
       </View>
       {feedback ? <Text style={[styles.feedback, { textAlign, writingDirection: textDirection }]}>{feedback}</Text> : null}
-      <View style={[styles.searchRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <Ionicons name="search" size={20} color="#718096" />
-        <TextInput value={query} onChangeText={setQuery} placeholder={t('searchManufacturersByName', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
-        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)}><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
+      <View style={styles.searchRow}>
+        <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <Ionicons name="search" size={20} color="#718096" />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('searchManufacturersByName', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
+        </View>
+        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
       </View>
-      <FilterPanel visible={showFilters} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setStatusFilter('all')} onApply={() => setShowFilters(false)}>
+      <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setStatusFilter('all')} onApply={() => setShowFilters(false)}>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'active', 'inactive'] as const).map((status) => <TouchableOpacity key={status} style={[styles.filter, statusFilter === status && styles.filterActive]} onPress={() => setStatusFilter(status)}><Text style={[styles.filterText, { writingDirection: textDirection }, statusFilter === status && styles.filterTextActive]}>{t(status, language)}</Text></TouchableOpacity>)}</View>
       </FilterPanel>
       {loading ? (

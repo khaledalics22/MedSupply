@@ -1,5 +1,5 @@
 export function normalizeSearchText(value: string): string {
-  return value.trim().toLocaleLowerCase();
+  return value.normalize('NFKC').trim().toLocaleLowerCase();
 }
 
 export function matchesSearch(value: string | undefined, query: string): boolean {

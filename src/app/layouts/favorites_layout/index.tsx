@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
+import FilterPanel from '../../components/filter_panel';
 import ProductCard from '../../components/product_card';
 import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
@@ -18,6 +19,7 @@ export default function FavoritesLayout({ language, onBack, onProductSelected }:
   const [manufacturerLookup, setManufacturerLookup] = useState<Record<string, import('../../models/data_types').Factory>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -83,16 +85,24 @@ export default function FavoritesLayout({ language, onBack, onProductSelected }:
         <View style={styles.headerSpace} />
       </View>
 
-      <View style={[styles.searchRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Ionicons name="search" size={20} color="#718096" /><TextInput value={query} onChangeText={setQuery} placeholder={t('searchFavorites', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} /></View>
-      <View style={[styles.sortRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        {(['none', 'priceAsc', 'priceDesc', 'discount'] as const).map((sort) => (
-          <TouchableOpacity key={sort} style={[styles.sortButton, sortMode === sort && styles.sortButtonActive]} onPress={() => setSortMode(sort)}>
-            <Text style={[styles.sortText, { writingDirection: textDirection }, sortMode === sort && styles.sortTextActive]}>
-              {sort === 'none' ? t('defaultSort', language) : sort === 'priceAsc' ? t('lowestPrice', language) : sort === 'priceDesc' ? t('highestPrice', language) : t('highestDiscount', language)}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      <View style={styles.searchRow}>
+        <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <Ionicons name="search" size={20} color="#718096" />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('searchFavorites', language)} style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
+        </View>
+        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
       </View>
+      <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setSortMode('none')} onApply={() => setShowFilters(false)}>
+        <View style={[styles.sortRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          {(['none', 'priceAsc', 'priceDesc', 'discount'] as const).map((sort) => (
+            <TouchableOpacity key={sort} style={[styles.sortButton, sortMode === sort && styles.sortButtonActive]} onPress={() => setSortMode(sort)}>
+              <Text style={[styles.sortText, { writingDirection: textDirection }, sortMode === sort && styles.sortTextActive]}>
+                {sort === 'none' ? t('defaultSort', language) : sort === 'priceAsc' ? t('lowestPrice', language) : sort === 'priceDesc' ? t('highestPrice', language) : t('highestDiscount', language)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </FilterPanel>
 
       <FlatList
         data={filteredItems}

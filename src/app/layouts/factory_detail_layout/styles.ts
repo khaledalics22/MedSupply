@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -38,7 +39,7 @@ export default StyleSheet.create({
     marginBottom: 16,
   },
   infoCard: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,

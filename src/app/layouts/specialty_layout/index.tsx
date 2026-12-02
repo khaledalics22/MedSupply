@@ -1,10 +1,12 @@
 import { FlatList, Image, Text, TouchableOpacity, View } from 'react-native';
 import { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AppHeader from '../../components/app_header';
 import { iocContainer } from '../../models/ioc_container';
 import { t, type LanguageCode } from '../../i18n';
 import styles from './styles';
+import { getLocalizedCategoryDescription, getLocalizedCategoryName } from '../../utils/category_localization';
 
 export default function SpecialtyLayout({ language, onBack, onSpecialtySelected }: { language: LanguageCode; onBack: () => void; onSpecialtySelected: (specialtyId: string) => void }) {
   const database = iocContainer.getDatabase();
@@ -12,6 +14,7 @@ export default function SpecialtyLayout({ language, onBack, onSpecialtySelected 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const textDirection = language === 'ar' ? 'rtl' : 'ltr';
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     let active = true;
@@ -39,17 +42,18 @@ export default function SpecialtyLayout({ language, onBack, onSpecialtySelected 
         </Text>
       ) : null}
       <FlatList
+        style={{ flex: 1 }}
         data={specialties}
         numColumns={2}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.gridContent}
+        contentContainerStyle={[styles.gridContent, { paddingBottom: 16 + insets.bottom + 62 }]}
         columnWrapperStyle={styles.gridRow}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => onSpecialtySelected(item.id)} style={styles.cardWrapper}>
             <View style={styles.card}>
               <Image source={{ uri: item.image }} style={styles.image} />
-              <Text style={[styles.name, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>{item.name}</Text>
-              <Text style={[styles.description, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>{item.description}</Text>
+              <Text style={[styles.name, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>{getLocalizedCategoryName(item.legacyId ?? item.id, language, item.name)}</Text>
+              <Text style={[styles.description, { textAlign: language === 'ar' ? 'right' : 'left', writingDirection: textDirection }]}>{getLocalizedCategoryDescription(item.legacyId ?? item.id, language, item.description)}</Text>
             </View>
           </TouchableOpacity>
         )}

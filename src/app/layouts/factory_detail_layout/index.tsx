@@ -108,10 +108,10 @@ export default function FactoryDetailLayout({
 
         <View style={styles.infoCard}>
           <Text style={[styles.name, { textAlign, writingDirection: textDirection }]}>{factory.name}</Text>
-          <Text style={[styles.description, { textAlign, writingDirection: textDirection }]}>{factory.description ?? t('noDescriptionAvailable', language)}</Text>
+          <Text style={[styles.description, { textAlign, writingDirection: textDirection }]}>{factory.description === 'No description available' ? t('noDescriptionAvailable', language) : (factory.description ?? t('noDescriptionAvailable', language))}</Text>
           <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailLocationLabel', language)}: {typeof factory.location === 'string' ? factory.location : t('locationUnavailable', language)}</Text>
-          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCertificationLabel', language)}: {factory.certification}</Text>
-          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCapacityLabel', language)}: {factory.productionCapacity}</Text>
+          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCertificationLabel', language)}: {factory.certification === 'Pending' ? t('pending', language) : factory.certification}</Text>
+          <Text style={[styles.detail, { textAlign, writingDirection: textDirection }]}>{t('detailCapacityLabel', language)}: {factory.productionCapacity === 'Not specified' ? t('notSpecified', language) : factory.productionCapacity}</Text>
         </View>
 
         <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('factoryProducts', language)}</Text>

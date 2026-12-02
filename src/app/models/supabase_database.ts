@@ -250,7 +250,9 @@ export class SupabaseProviderDatabase {
   async getStoreById(storeId: string): Promise<Store | undefined> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('stores').select('*').eq('id', storeId).is('deleted_at', null).maybeSingle();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const column = uuidPattern.test(storeId) ? 'id' : 'legacy_id';
+    const { data, error } = await client.from('stores').select('*').eq(column, storeId).is('deleted_at', null).maybeSingle();
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return data ? this.mapStore(data) : undefined;
   }

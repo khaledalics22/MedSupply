@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { defaultLanguage, type LanguageCode } from '../i18n';
+import { defaultLanguage, t, type LanguageCode } from '../i18n';
 import { iocContainer } from '../models/ioc_container';
 import type { CartItem, CheckoutValidationIssue, Order, OrderLineSnapshot } from '../models/data_types';
 import { useAuthState } from './auth_state';
@@ -242,15 +242,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return { success: true, issues: [], orderId: result.orderId };
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Unable to create order.';
+      console.error('[AppState] Unable to create order', { message, caught });
       return {
         success: false,
         issues: [{
           productId: '',
-          productName: message,
+          productName: t('unableCreateOrder', language),
           currentStock: 0,
           requestedQuantity: cartRef.current.reduce((sum, item) => sum + item.quantity, 0),
           reason: 'unavailable',
-          message,
+          message: t('unableCreateOrder', language),
         }],
       };
     }
@@ -270,7 +271,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const next = previous.includes(productId)
         ? previous.filter((id) => id !== productId)
         : [...previous, productId];
-      AsyncStorage.setItem(`medsupply.favorites.products.${user.id}`, JSON.stringify(next));
+      void setFavoriteStorageItem(`medsupply.favorites.products.${user.id}`, JSON.stringify(next));
       return next;
     });
   };
@@ -295,7 +296,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     try {
       const result = await iocContainer.getDatabase().rejectOrderAsync(orderId);
       setOrders((previous) => previous.map((item) => item.id === result.orderId
-        ? { ...item, status: 'rejected', rejectionReason: 'Rejected by administrator.', rejectedAt: new Date().toISOString() }
+        ? { ...item, status: 'rejected', rejectionReason: t('rejectedByAdministrator', language), rejectedAt: new Date().toISOString() }
         : item));
       if (user?.id && user.role === 'pharmacist') {
         const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
@@ -475,31 +476,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     void (async () => {
       try {
-        console.info('[DIAG][favorites] effect entry', { userId: key.replace('medsupply.favorites.products.', ''), keyCreated: Boolean(key) });
-        console.info('[DIAG][favorites] AsyncStorage.getItem availability', {
-          getItemType: typeof AsyncStorage.getItem,
-        });
-
-        console.info('[DIAG][favorites] before AsyncStorage.getItem invocation');
-        const stored = await AsyncStorage.getItem(key);
-        console.info('[DIAG][favorites] AsyncStorage.getItem completed', {
-          valueType: typeof stored,
-          isNull: stored === null,
-        });
-
+        const stored = await getFavoriteStorageItem(key);
         if (!active) return;
-        try {
-          setFavoriteProducts(stored ? JSON.parse(stored) as string[] : []);
-        } catch (caught) {
-          const message = caught instanceof Error ? caught.message : String(caught);
-          const stack = caught instanceof Error ? caught.stack : undefined;
-          console.error('[DIAG][favorites] JSON parse error', { message, stack });
-          setFavoriteProducts([]);
-        }
+        setFavoriteProducts(parseFavoriteProductIds(stored));
       } catch (caught) {
-        const message = caught instanceof Error ? caught.message : String(caught);
-        const stack = caught instanceof Error ? caught.stack : undefined;
-        console.error('[DIAG][favorites] error', { message, stack });
+        console.error('[favorites] unexpected favorites load error', {
+          key,
+          operation: 'favorites load',
+          error: caught instanceof Error ? caught.message : String(caught),
+        });
         if (active) setFavoriteProducts([]);
       }
     })();
@@ -520,4 +505,72 @@ export function useAppState(): AppStateContextValue {
   const context = useContext(AppStateContext);
   if (!context) throw new Error('useAppState must be used within AppStateProvider');
   return context;
+}
+
+const favoriteStorageMemory = new Map<string, string>();
+
+async function getFavoriteStorageItem(key: string): Promise<string | null> {
+  try {
+    const stored = await AsyncStorage.getItem(key);
+    if (stored !== null) favoriteStorageMemory.set(key, stored);
+    return stored;
+  } catch (caught) {
+    const browserStorage = (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    try {
+      if (browserStorage) {
+        const stored = browserStorage.getItem(key);
+        if (stored !== null) favoriteStorageMemory.set(key, stored);
+        return stored;
+      }
+    } catch (fallbackError) {
+      console.error('[favorites] browser storage fallback failed', { key, fallbackError });
+    }
+    const memoryValue = favoriteStorageMemory.get(key);
+    console.error('[favorites] AsyncStorage getItem failed; using compatible fallback', {
+      key,
+      operation: 'getItem',
+      error: caught instanceof Error ? caught.message : String(caught),
+      memoryFallback: memoryValue !== undefined,
+    });
+    return memoryValue ?? null;
+  }
+}
+
+async function setFavoriteStorageItem(key: string, value: string): Promise<void> {
+  favoriteStorageMemory.set(key, value);
+  try {
+    await AsyncStorage.setItem(key, value);
+  } catch (caught) {
+    const browserStorage = (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    try {
+      if (browserStorage) {
+        browserStorage.setItem(key, value);
+        return;
+      }
+    } catch (fallbackError) {
+      console.error('[favorites] browser storage fallback failed', { key, fallbackError });
+    }
+    console.error('[favorites] AsyncStorage setItem failed; value retained in memory', {
+      key,
+      operation: 'setItem',
+      error: caught instanceof Error ? caught.message : String(caught),
+    });
+  }
+}
+
+function parseFavoriteProductIds(stored: string | null): string[] {
+  if (!stored) return [];
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (Array.isArray(parsed)) return parsed.filter((value): value is string => typeof value === 'string');
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>;
+      const candidate = record.ids ?? record.favorites ?? record.productIds;
+      if (Array.isArray(candidate)) return candidate.filter((value): value is string => typeof value === 'string');
+    }
+  } catch {
+    const commaSeparated = stored.split(',').map((value) => value.trim()).filter(Boolean);
+    if (commaSeparated.length > 0) return commaSeparated;
+  }
+  return [];
 }

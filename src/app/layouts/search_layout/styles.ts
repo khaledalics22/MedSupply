@@ -1,9 +1,10 @@
 import { StyleSheet } from 'react-native';
+import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: APP_BACKGROUND,
   },
   header: {
     flexShrink: 0, 
@@ -30,7 +31,7 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   dropDownMenu: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 10,
     marginHorizontal: 12,
     marginBottom: 10,
@@ -101,7 +102,7 @@ export default StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: '#F5F9FF',
+    backgroundColor: APP_SURFACE,
   },
   filterButtonActive: {
     backgroundColor: '#208AEF',
@@ -125,7 +126,7 @@ export default StyleSheet.create({
     paddingVertical: 20,
   },
   sellerResultCard: {
-    backgroundColor: '#F5F9FF',
+    backgroundColor: APP_SURFACE,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E7EEF9',
@@ -182,7 +183,7 @@ export default StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    backgroundColor: '#F5F9FF',
+    backgroundColor: APP_SURFACE,
   },
   categoryButtonActive: {
     backgroundColor: '#208AEF',

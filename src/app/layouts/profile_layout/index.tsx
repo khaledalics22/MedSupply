@@ -8,7 +8,7 @@ import { useAppState } from "../../state/app_state";
 import { useAuthState } from "../../state/auth_state";
 import styles from "./styles";
 
-export default function ProfileLayout({ language, onBack, onFavorites }: { language: LanguageCode; onBack: () => void; onFavorites: () => void }) {
+export default function ProfileLayout({ language, onBack, onFavorites, mode = 'pharmacist' }: { language: LanguageCode; onBack: () => void; onFavorites?: () => void; mode?: 'pharmacist' | 'admin' }) {
   const { favoriteStores, setLanguage } = useAppState();
   const { user, logout, updateProfile, changePassword } = useAuthState();
   const database = iocContainer.getDatabase();
@@ -40,6 +40,12 @@ export default function ProfileLayout({ language, onBack, onFavorites }: { langu
   }, [user]);
 
   useEffect(() => {
+    if (mode === 'admin') {
+      setFavoriteStoresLoading(false);
+      setFavoriteStoreItems([]);
+      setFavoriteStoresError('');
+      return;
+    }
     let active = true;
     const loadFavorites = async () => {
       setFavoriteStoresLoading(true); setFavoriteStoresError('');
@@ -89,30 +95,33 @@ export default function ProfileLayout({ language, onBack, onFavorites }: { langu
 
   return (
     <View style={[styles.container, { direction: textDirection }]}>
-      <View style={styles.profileHeader}>
+      <View style={[styles.profileHeader, mode === 'admin' && { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+        {mode === 'admin' ? <TouchableOpacity style={styles.adminBackButton} onPress={onBack} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#208AEF" /></TouchableOpacity> : null}
         <View style={styles.avatar}><Ionicons name={profilePicture ? "person" : "person-outline"} size={34} color="#208AEF" /></View>
         <View style={styles.profileHeaderText}><Text style={[styles.name, { textAlign, writingDirection: textDirection }]}>{user?.fullName}</Text><Text style={[styles.email, { textAlign, writingDirection: textDirection }]}>{user?.email}</Text></View>
-        {!editing ? <TouchableOpacity style={styles.editButton} onPress={() => { setError(""); setFeedback(""); setEditing(true); }}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editText}>{t('edit', language)}</Text></TouchableOpacity> : null}
+        {!editing && mode === 'pharmacist' ? <TouchableOpacity style={styles.editButton} onPress={() => { setError(""); setFeedback(""); setEditing(true); }}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editText}>{t('edit', language)}</Text></TouchableOpacity> : null}
       </View>
 
-      <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={100}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={0}>
+        <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{error}</Text> : null}
           {feedback ? <Text style={[styles.success, { textAlign, writingDirection: textDirection }]}>{feedback}</Text> : null}
 
           <View style={styles.panel}>
             <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('personalInformation', language)}</Text>
-            <Field language={language} label={t('profileFullNameRequired', language)} value={fullName} onChangeText={setFullName} editable={editing} />
-            <Field language={language} label={t('profileEmailRequired', language)} value={email} onChangeText={setEmail} editable={editing} email />
-            <Field language={language} label={t('profilePhoneRequired', language)} value={phone} onChangeText={setPhone} editable={editing} phone />
-            <Field language={language} label={t('profilePictureUrl', language)} value={profilePicture} onChangeText={setProfilePicture} editable={editing} />
+            <Field language={language} label={t('profileFullNameRequired', language)} value={fullName} onChangeText={setFullName} editable={mode === 'pharmacist' && editing} />
+            <Field language={language} label={t('profileEmailRequired', language)} value={email} onChangeText={setEmail} editable={mode === 'pharmacist' && editing} email />
+            <Field language={language} label={t('profilePhoneRequired', language)} value={phone} onChangeText={setPhone} editable={mode === 'pharmacist' && editing} phone />
+            {mode === 'pharmacist' ? <Field language={language} label={t('profilePictureUrl', language)} value={profilePicture} onChangeText={setProfilePicture} editable={editing} /> : null}
           </View>
 
-          <View style={styles.panel}>
-            <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('pharmacyInformation', language)}</Text>
-            <Field language={language} label={t('pharmacyNameRequired', language)} value={pharmacyName} onChangeText={setPharmacyName} editable={editing} />
-            <Field language={language} label={t('pharmacyAddressRequired', language)} value={pharmacyAddress} onChangeText={setPharmacyAddress} editable={editing} multiline />
-          </View>
+          {mode === 'pharmacist' ? (
+            <View style={styles.panel}>
+              <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('pharmacyInformation', language)}</Text>
+              <Field language={language} label={t('pharmacyNameRequired', language)} value={pharmacyName} onChangeText={setPharmacyName} editable={editing} />
+              <Field language={language} label={t('pharmacyAddressRequired', language)} value={pharmacyAddress} onChangeText={setPharmacyAddress} editable={editing} multiline />
+            </View>
+          ) : null}
 
           {editing ? (
             <View style={styles.editActions}>
@@ -121,22 +130,26 @@ export default function ProfileLayout({ language, onBack, onFavorites }: { langu
             </View>
           ) : null}
 
+          {mode === 'pharmacist' ? (
           <View style={styles.panel}>
             <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('accountSettings', language)}</Text>
             <TouchableOpacity style={styles.settingRow} onPress={() => { setError(""); setPasswordVisible(true); }}><View style={styles.settingIcon}><Ionicons name="key-outline" size={20} color="#208AEF" /></View><View style={styles.settingText}><Text style={[styles.settingTitle, { textAlign, writingDirection: textDirection }]}>{t('changePassword', language)}</Text><Text style={[styles.settingMeta, { textAlign, writingDirection: textDirection }]}>{t('updatePassword', language)}</Text></View><Ionicons name="chevron-forward" size={18} color="#94A3B8" /></TouchableOpacity>
             <TouchableOpacity style={styles.settingRow} onPress={onFavorites}><View style={styles.settingIcon}><Ionicons name="heart-outline" size={20} color="#208AEF" /></View><View style={styles.settingText}><Text style={[styles.settingTitle, { textAlign, writingDirection: textDirection }]}>{t('favorites', language)}</Text><Text style={[styles.settingMeta, { textAlign, writingDirection: textDirection }]}>{t('savedProviderProducts', language)}</Text></View><Ionicons name="chevron-forward" size={18} color="#94A3B8" /></TouchableOpacity>
           </View>
+          ) : null}
 
           <View style={styles.panel}>
             <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('language', language)}</Text>
             <View style={styles.settingRow}>{(['en', 'ar'] as const).map((code) => <TouchableOpacity key={code} style={[styles.editButton, language === code && styles.saveButton]} onPress={() => setLanguage(code)}><Text style={[styles.editText, language === code && styles.saveText]}>{code === 'en' ? 'English' : 'العربية'}</Text></TouchableOpacity>)}</View>
           </View>
 
+          {mode === 'pharmacist' ? (
           <View style={styles.panel}>
             <Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('favoriteStores', language)}</Text>
             {favoriteStoresLoading ? <Text style={[styles.empty, { textAlign, writingDirection: textDirection }]}>{t('loading', language)}</Text> : favoriteStoreItems.length === 0 ? <Text style={[styles.empty, { textAlign, writingDirection: textDirection }]}>{t('noFavoritesYet', language)}</Text> : <FlatList data={favoriteStoreItems} keyExtractor={(item) => item.id} scrollEnabled={false} renderItem={({ item }) => <View style={styles.favoriteRow}><Text style={[styles.favoriteName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text><Text style={[styles.favoriteMeta, { textAlign, writingDirection: textDirection }]}>{item.address ?? t('localStoreFallback', language)}</Text></View>} />}
             {favoriteStoresError ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{favoriteStoresError}</Text> : null}
           </View>
+          ) : null}
 
           <TouchableOpacity onPress={logout} style={styles.logoutButton}><Ionicons name="log-out-outline" size={19} color="#BE123C" /><Text style={styles.logoutText}>{t('logout', language)}</Text></TouchableOpacity>
         </ScrollView>

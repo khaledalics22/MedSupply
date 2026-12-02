@@ -4,6 +4,7 @@ import { FlatList, Text, TouchableOpacity, View } from 'react-native';
 import AppHeader from '../../components/app_header';
 import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
+import FilterPanel from '../../components/filter_panel';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
 import { t, type LanguageCode } from '../../i18n';
@@ -20,6 +21,7 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
   const [manufacturers, setManufacturers] = useState<import('../../models/data_types').Factory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const textDirection = language === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
@@ -109,18 +111,14 @@ export default function BestPricesLayout({ language, onBack, onProductSelected }
   return (
     <View style={styles.container}>
       <AppHeader language={language} onBack={onBack} title={t('bestPrices', language)} />
-      <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} /></View>
-      <View style={styles.filterRow}>
-        <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceAsc')} style={[styles.filterButton, sortMode === 'priceAsc' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceAsc' && styles.filterButtonTextActive]}>{t('lowestPrice', language)}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceDesc')} style={[styles.filterButton, sortMode === 'priceDesc' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceDesc' && styles.filterButtonTextActive]}>{t('highestPrice', language)}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('discount')} style={[styles.filterButton, sortMode === 'discount' && styles.filterButtonActive]}>
-          <Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'discount' && styles.filterButtonTextActive]}>{t('discount', language)}</Text>
-        </TouchableOpacity>
-      </View>
+      <View style={styles.header}><SearchBar value={query} onChangeText={setQuery} placeholder={t('searchProducts', language)} showFilterButton onFilterPress={() => setShowFilters((visible) => !visible)} /></View>
+      <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => setSortMode('priceAsc')} onApply={() => setShowFilters(false)}>
+        <View style={styles.filterRow}>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceAsc')} style={[styles.filterButton, sortMode === 'priceAsc' && styles.filterButtonActive]}><Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceAsc' && styles.filterButtonTextActive]}>{t('lowestPrice', language)}</Text></TouchableOpacity>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('priceDesc')} style={[styles.filterButton, sortMode === 'priceDesc' && styles.filterButtonActive]}><Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'priceDesc' && styles.filterButtonTextActive]}>{t('highestPrice', language)}</Text></TouchableOpacity>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => setSortMode('discount')} style={[styles.filterButton, sortMode === 'discount' && styles.filterButtonActive]}><Text style={[styles.filterButtonText, { writingDirection: textDirection }, sortMode === 'discount' && styles.filterButtonTextActive]}>{t('discount', language)}</Text></TouchableOpacity>
+        </View>
+      </FilterPanel>
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.key}

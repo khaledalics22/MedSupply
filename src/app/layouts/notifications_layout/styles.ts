@@ -1,15 +1,16 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F4F8FF',
+    backgroundColor: APP_SURFACE,
   },
   list: {
     padding: 16,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,

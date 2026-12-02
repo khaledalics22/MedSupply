@@ -1,8 +1,9 @@
 import { StyleSheet } from 'react-native';
+import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_BACKGROUND,
   },
   header: {
     backgroundColor: '#208AEF',
@@ -68,12 +69,12 @@ export default StyleSheet.create({
   },
   grid: {
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 0,
-    gap: 16,
+    paddingTop: 4,
+    paddingBottom: 16,
+    gap: 12,
   },
   row: {
-    gap: 16,
+    gap: 12,
     marginBottom: 0,
   },
   banner: {
@@ -93,10 +94,10 @@ export default StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
   },
   bannerButton: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -111,4 +112,9 @@ export default StyleSheet.create({
     color: '#fff',
     fontSize: 14,
   },
+  mainBackground: {
+    backgroundColor: APP_BACKGROUND,
+  },
+  promoCard: { backgroundColor: APP_SURFACE },
+  gridCard: { backgroundColor: APP_SURFACE },
 });

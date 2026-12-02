@@ -167,7 +167,7 @@ Recommended database uniqueness strategy:
 
 - Deactivated but non-deleted listings should remain unique.
 - Soft-deleted listings should not participate in uniqueness.
-- Out-of-stock listings remain unique because they are still listings, not soft deletions.
+- out_of_stock listings remain unique because they are still listings, not soft deletions.
 
 If active uniqueness is not meant to include deactivated products, a second availability predicate would be required. However, the existing implementation currently prevents duplicate creation regardless of availability, so deactivated listings must remain in the unique set.
 

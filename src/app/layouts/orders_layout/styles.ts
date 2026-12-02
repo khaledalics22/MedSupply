@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -13,10 +14,11 @@ export default StyleSheet.create({
   },
   tab: {
     minWidth: 112,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 0,
     borderRadius: 12,
     marginHorizontal: 4,
     backgroundColor: '#EAF2FF',
@@ -34,7 +36,7 @@ export default StyleSheet.create({
     padding: 16,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: APP_SURFACE,
     borderRadius: 16,
     padding: 14,
     marginBottom: 12,
@@ -214,5 +216,10 @@ export default StyleSheet.create({
   reorderFeedbackText: {
     color: '#334E68',
     lineHeight: 18
+  },
+  filterScroll: { flex: 1 },
+  filterBar: {
+    alignItems: 'center',
+    paddingRight: 16,
   },
 });

@@ -81,7 +81,7 @@ The original `dosage` remains unchanged.
 - Store listings: unique `(store_id, normalized_name, normalized_dosage)` where `deleted_at IS NULL`.
 - Manufacturer listings: unique `(manufacturer_id, normalized_name, normalized_dosage)` where `deleted_at IS NULL`.
 - Deactivated, non-deleted listings remain in the duplicate set.
-- Out-of-stock listings remain in the duplicate set.
+- out_of_stock listings remain in the duplicate set.
 - Soft-deleted listings are excluded and do not prevent reuse.
 
 ## Pricing implementation
@@ -140,7 +140,7 @@ The migration does not create or modify:
 - [ ] Store duplicate index works for active/non-deleted rows.
 - [ ] Manufacturer duplicate index works for active/non-deleted rows.
 - [ ] Soft-deleted products permit a replacement listing.
-- [ ] Deactivated or out-of-stock products remain duplicate-protected.
+- [ ] Deactivated or out_of_stock products remain duplicate-protected.
 - [ ] Consumer price, discount, stock, and availability constraints hold.
 - [ ] Pharmacist price uses PostgreSQL numeric rounding.
 - [ ] Source-manufacturer metadata is not treated as ownership.
