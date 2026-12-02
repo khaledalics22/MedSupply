@@ -1,10 +1,11 @@
 import { StyleSheet } from 'react-native';
+import { APP_HEADER_BACKGROUND } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F8FF' },
-  header: { height: 72, backgroundColor: '#208AEF', paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,.16)', alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, color: '#FFFFFF', fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  header: { height: 72, backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center' },
   editButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,.16)', alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16, paddingBottom: 32 },
   feedback: { color: '#16794A', backgroundColor: '#DCFCE7', borderRadius: 10, padding: 12, marginBottom: 12, fontWeight: '700' },

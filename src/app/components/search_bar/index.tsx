@@ -20,10 +20,10 @@ export default function SearchBar({
   value,
   onChangeText,
   placeholder,
-  placeholderTextColor = 'rgba(255,255,255,0.85)',
+  placeholderTextColor = '#718096',
   showFilterButton = false,
   onFilterPress,
-  onPress, 
+  onPress,
   language,
 }: SearchBarProps) {
   const appState = useAppState();
@@ -31,7 +31,7 @@ export default function SearchBar({
   return (
     <View style={styles.wrapper}>
       <TouchableOpacity style={styles.searchContainer} activeOpacity={0.8} onPress={onPress}>
-        <Ionicons name="search" size={18} color="#fff" style={styles.icon} />
+        <Ionicons name="search" size={18} color="#718096" style={styles.icon} />
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -41,7 +41,7 @@ export default function SearchBar({
           accessibilityLabel={placeholder ?? t('search', resolvedLanguage)}
         />
       </TouchableOpacity>
-    
+
       {showFilterButton && (
         <TouchableOpacity
           style={styles.filterButton}
@@ -49,7 +49,7 @@ export default function SearchBar({
           onPress={onFilterPress}
           accessibilityLabel={t('filter', resolvedLanguage)}
         >
-          <Ionicons name="options" size={18} color="#fff" />
+          <Ionicons name="options" size={20} color="#FFFFFF" />
         </TouchableOpacity>
       )}
     </View>

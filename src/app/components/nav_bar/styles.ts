@@ -4,7 +4,7 @@ import { APP_SURFACE } from '../../styles/theme';
 export default StyleSheet.create({
   container: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#ddd',
+    borderTopColor: '#E5EDF7',
     backgroundColor: APP_SURFACE,
   },
   row: {

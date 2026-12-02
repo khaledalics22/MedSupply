@@ -17,9 +17,9 @@ export default StyleSheet.create({
     paddingVertical: 0,
   },
   title: {
-    color: '#182B49',
+    color: '#102A43',
     fontSize: 26,
-    fontWeight: '500',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   headerActions: {

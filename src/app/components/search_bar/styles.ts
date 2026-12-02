@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { APP_ACCENT, APP_CONTROL_BORDER, APP_CONTROL_HEIGHT, APP_RADIUS_CONTROL, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   wrapper: {
@@ -10,29 +11,22 @@ export default StyleSheet.create({
   },
   searchContainer: {
     flex: 1,
+    height: APP_CONTROL_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderRadius: 14,
+    backgroundColor: APP_SURFACE,
+    borderRadius: APP_RADIUS_CONTROL,
     paddingHorizontal: 12,
-    paddingVertical: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderColor: APP_CONTROL_BORDER,
   },
-  icon: {
-    marginRight: 8,
-  },
-  input: {
-    flex: 1,
-    color: '#fff',
-    fontSize: 14,
-    padding: 0,
-  },
+  icon: { marginRight: 8 },
+  input: { flex: 1, color: '#102A43', fontSize: 14, padding: 0 },
   filterButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#1F9AE0',
+    width: APP_CONTROL_HEIGHT,
+    height: APP_CONTROL_HEIGHT,
+    borderRadius: APP_RADIUS_CONTROL,
+    backgroundColor: APP_ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,34 +1,36 @@
 import { StyleSheet } from 'react-native';
-import { APP_SURFACE } from '../../styles/theme';
+import { APP_SHADOW, APP_SURFACE } from '../../styles/theme';
 
 const styles = StyleSheet.create({
   container: {
     backgroundColor: APP_SURFACE,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
+    ...APP_SHADOW,
     gap: 8,
   },
   image: {
     width: '100%',
     height: 118,
     borderRadius: 10,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: '#F8FAFC',
   },
   name: {
     fontSize: 15,
-    color: '#1E2A39',
+    color: '#102A43',
     marginTop: 8,
+    fontWeight: '800',
   },
   variantText: {
     fontSize: 11,
-    color: '#667085',
+    color: '#718096',
     marginTop: 3,
   },
   description: {
     fontSize: 12,
-    color: '#667085',
+    color: '#718096',
     marginTop: 4,
   },
   storeName: {
@@ -79,38 +81,40 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   quantityButtonText: {
-    color: '#fff',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
   quantityValue: {
     minWidth: 24,
     textAlign: 'center',
-    color: '#1E2A39',
+    color: '#102A43',
     fontWeight: '700',
   },
   addButton: {
     backgroundColor: '#208AEF',
-    borderRadius: 8,
+    borderRadius: 12,
+    height: 48,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   addButtonText: {
-    color: '#fff',
-    fontWeight: '600',
+    color: '#FFFFFF',
+    fontWeight: '800',
     fontSize: 12,
   },
   unavailableButton: {
     backgroundColor: '#EEF2F6',
-    borderRadius: 8,
+    borderRadius: 12,
+    height: 48,
     paddingHorizontal: 12,
-    paddingVertical: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   unavailableText: {
-    color: '#667085',
-    fontWeight: '600',
+    color: '#718096',
+    fontWeight: '700',
     fontSize: 12,
   },
   favoriteButton: {
@@ -125,7 +129,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
     elevation: 2,
   },
 });

@@ -1,11 +1,12 @@
 import { StyleSheet } from 'react-native';
+import { APP_HEADER_BACKGROUND } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F8FF' },
-  profileHeader: { backgroundColor: '#208AEF', paddingHorizontal: 16, paddingVertical: 18, flexDirection: 'row', alignItems: 'center' },
+  profileHeader: { backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, paddingVertical: 18, flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   profileHeaderText: { flex: 1, marginHorizontal: 12 },
-  name: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' }, email: { color: '#EAF4FF', marginTop: 3 },
+  name: { color: '#102A43', fontSize: 20, fontWeight: '900' }, email: { color: '#718096', marginTop: 3 },
   editButton: { height: 38, borderRadius: 10, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 5 }, editText: { color: '#208AEF', fontWeight: '900' },
   content: { flex: 1, paddingBottom: 16 }, error: { color: '#C2410C', backgroundColor: '#FFF7ED', borderRadius: 10, padding: 12, marginHorizontal: 16, marginTop: 12 }, success: { color: '#16794A', backgroundColor: '#DCFCE7', borderRadius: 10, padding: 12, marginHorizontal: 16, marginTop: 12, fontWeight: '700' },
   panel: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#E7EEF9' }, sectionTitle: { color: '#102A43', fontSize: 17, fontWeight: '900', marginBottom: 12 },

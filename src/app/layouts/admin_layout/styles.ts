@@ -1,16 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: { flex: 1, backgroundColor: APP_BACKGROUND },
-  header: { backgroundColor: APP_BACKGROUND, paddingHorizontal: 20, paddingVertical: 18, flexDirection: 'row', alignItems: 'center' },
-  brandMark: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  header: { backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 18, flexDirection: 'row', alignItems: 'center' },
+  brandMark: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1, marginLeft: 12 },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
-  subtitle: { color: '#EAF4FF', marginTop: 2 },
-  logoutButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
+  title: { color: '#102A43', fontSize: 20, fontWeight: '900' },
+  subtitle: { color: '#718096', marginTop: 2 },
+  logoutButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(32,138,239,0.12)' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  profileButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
+  profileButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(32,138,239,0.12)' },
   scrollContent: { padding: 16, paddingBottom: 32 },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   summaryCardWrapper: { width: '48%', minWidth: 150, flexGrow: 1 },
