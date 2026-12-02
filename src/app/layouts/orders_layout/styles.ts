@@ -21,7 +21,9 @@ export default StyleSheet.create({
     paddingVertical: 0,
     borderRadius: 12,
     marginHorizontal: 4,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: APP_SURFACE,
+    borderColor: '#E5EDF7',
+    borderWidth: 1,
   },
   tabActive: {
     backgroundColor: '#208AEF',
@@ -55,6 +57,7 @@ export default StyleSheet.create({
   status: {
     color: '#208AEF',
     textTransform: 'capitalize',
+    paddingHorizontal: 8,
   },
   store: {
     color: '#374151',
@@ -221,6 +224,5 @@ export default StyleSheet.create({
   filterScroll: { flex: 1 },
   filterBar: {
     alignItems: 'center',
-    paddingRight: 16,
   },
 });

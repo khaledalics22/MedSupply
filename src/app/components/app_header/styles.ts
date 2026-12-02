@@ -8,7 +8,7 @@ export default StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: APP_HEADER_BACKGROUND,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 8,
   },
   headerRow: {
     flexDirection: 'row',

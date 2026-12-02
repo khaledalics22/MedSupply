@@ -1,12 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, User } from '../models/auth';
+import type { PasswordChangeInput, ProfileLoadingStatus, ProfileUpdateInput, RegistrationInput, User } from '../models/auth';
+import { ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError } from '../models/auth';
 import { authService } from '../models/auth_service';
 import { supabase } from '../../lib/supabase';
 
 type AuthStateContextValue = {
   user: User | null;
   isRestoring: boolean;
+  sessionPresent: boolean;
+  profileStatus: ProfileLoadingStatus;
+  profileError: string | null;
+  retryProfile: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
   register: (input: RegistrationInput) => Promise<User>;
   logout: () => Promise<void>;
@@ -19,44 +24,149 @@ const AuthStateContext = createContext<AuthStateContextValue | undefined>(undefi
 export function AuthStateProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isRestoring, setIsRestoring] = useState(true);
+  const [sessionPresent, setSessionPresent] = useState(false);
+  const [profileStatus, setProfileStatus] = useState<ProfileLoadingStatus>('idle');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const restoreGeneration = useRef(0);
+  const restoreInFlight = useRef(false);
+  const pendingRestoreReason = useRef<string | null>(null);
+
+  const restore = useCallback(async (reason: string) => {
+    const generation = ++restoreGeneration.current;
+    if (restoreInFlight.current) {
+      pendingRestoreReason.current = reason;
+      if (__DEV__) console.log('[DIAG][auth-state] restore queued; latest event pending', { at: new Date().toISOString(), reason });
+      return;
+    }
+
+    restoreInFlight.current = true;
+    setIsRestoring(true);
+    setProfileStatus((current) => current === 'ready' ? current : 'loading');
+    setProfileError(null);
+
+    try {
+      const result = await authService.restoreSession();
+      if (generation !== restoreGeneration.current) return;
+
+      if (result.kind === 'no-session') {
+        setSessionPresent(false);
+        setUser(null);
+        setProfileStatus('idle');
+        setProfileError(null);
+      } else if (result.kind === 'authenticated') {
+        setSessionPresent(true);
+        setUser(result.user);
+        setProfileStatus(result.user.accountStatus && result.user.accountStatus !== 'active' ? result.user.accountStatus : 'ready');
+        setProfileError(null);
+      } else if (result.kind === 'invalid-session') {
+        setSessionPresent(false);
+        setUser(null);
+        setProfileStatus('idle');
+        setProfileError(null);
+      } else if (result.kind === 'missing-profile') {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus('missing');
+        setProfileError(result.message);
+      } else if (result.kind === 'profile-error') {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus('temporary-error');
+        setProfileError(result.message);
+      } else if (result.kind === 'account-status') {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus(result.status);
+        setProfileError(result.message);
+      }
+
+      if (__DEV__) console.log('[DIAG][auth-state] restore applied', { at: new Date().toISOString(), reason, kind: result.kind });
+    } catch (caught) {
+      if (generation !== restoreGeneration.current) return;
+      setSessionPresent(true);
+      setProfileStatus('temporary-error');
+      setProfileError(caught instanceof Error ? caught.message : 'Profile loading temporarily failed.');
+    } finally {
+      restoreInFlight.current = false;
+      if (generation === restoreGeneration.current) setIsRestoring(false);
+
+      const queuedReason = pendingRestoreReason.current;
+      if (queuedReason) {
+        pendingRestoreReason.current = null;
+        if (__DEV__) console.log('[DIAG][auth-state] queued restore starting', { at: new Date().toISOString(), reason: queuedReason });
+        setTimeout(() => void restore(queuedReason), 0);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
-
-    authService.restoreSession().then((restored) => {
-      if (active) {
-        setUser(restored);
-        setIsRestoring(false);
-      }
-    }).catch(() => {
-      if (active) setIsRestoring(false);
-    });
+    void restore('startup');
 
     const subscription = supabase?.auth.onAuthStateChange((event) => {
       if (!active) return;
+      if (__DEV__) console.log('[DIAG][auth-state] listener event', { at: new Date().toISOString(), event });
+
       if (event === 'SIGNED_OUT') {
+        restoreGeneration.current += 1;
+        restoreInFlight.current = false;
+        pendingRestoreReason.current = null;
+        setSessionPresent(false);
         setUser(null);
+        setProfileStatus('idle');
+        setProfileError(null);
         setIsRestoring(false);
+        return;
       }
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-        authService.restoreSession().then((restored) => {
-          if (active) setUser(restored);
-        }).catch(() => {
-          if (active) setUser(null);
-        });
+
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+        setTimeout(() => { if (active) void restore(event); }, 0);
       }
     }).data.subscription;
 
     return () => {
       active = false;
+      restoreGeneration.current += 1;
       subscription?.unsubscribe();
     };
-  }, []);
+  }, [restore]);
+
+  const retryProfile = useCallback(async () => {
+    await restore('profile-retry');
+  }, [restore]);
 
   const login = async (email: string, password: string) => {
-    const authenticatedUser = await authService.login(email, password);
-    setUser(authenticatedUser);
-    return authenticatedUser;
+    try {
+      const authenticatedUser = await authService.login(email, password);
+      setSessionPresent(true);
+      setUser(authenticatedUser);
+      setProfileStatus(authenticatedUser.accountStatus && authenticatedUser.accountStatus !== 'active' ? authenticatedUser.accountStatus : 'ready');
+      setProfileError(null);
+      setIsRestoring(false);
+      if (__DEV__) console.log('[DIAG][auth-state] login accepted', { at: new Date().toISOString(), userId: authenticatedUser.id, role: authenticatedUser.role });
+      return authenticatedUser;
+    } catch (caught) {
+      if (caught instanceof ProfileAccountStatusError) {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus(caught.status);
+        setProfileError(caught.message);
+        setIsRestoring(false);
+      } else if (caught instanceof ProfileMissingError) {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus('missing');
+        setProfileError(caught.message);
+        setIsRestoring(false);
+      } else if (caught instanceof ProfileTemporaryError) {
+        setSessionPresent(true);
+        setUser(null);
+        setProfileStatus('temporary-error');
+        setProfileError(caught.message);
+        setIsRestoring(false);
+      }
+      throw caught;
+    }
   };
 
   const register = async (input: RegistrationInput) => {
@@ -67,14 +177,21 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    restoreGeneration.current += 1;
+    if (__DEV__) console.log('[DIAG][auth-state] explicit logout called', { at: new Date().toISOString() });
     await authService.logout();
+    setSessionPresent(false);
     setUser(null);
+    setProfileStatus('idle');
+    setProfileError(null);
   };
 
   const updateProfile = async (input: ProfileUpdateInput) => {
     if (!user) throw new Error('You must be logged in to update your profile.');
     const updatedUser = await authService.updateProfile(user.id, input);
     setUser(updatedUser);
+    setProfileStatus(updatedUser.accountStatus && updatedUser.accountStatus !== 'active' ? updatedUser.accountStatus : 'ready');
+    setProfileError(null);
     return updatedUser;
   };
 
@@ -83,7 +200,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     await authService.changePassword(user.id, input);
   };
 
-  const value = useMemo(() => ({ user, isRestoring, login, register, updateProfile, changePassword, logout }), [user, isRestoring]);
+  const value = useMemo(() => ({ user, isRestoring, sessionPresent, profileStatus, profileError, retryProfile, login, register, logout, updateProfile, changePassword }), [user, isRestoring, sessionPresent, profileStatus, profileError, retryProfile]);
   return <AuthStateContext.Provider value={value}>{children}</AuthStateContext.Provider>;
 }
 

@@ -27,10 +27,9 @@ export default function Home({
   onSearchPress,
 }: HomeProps) {
   const { width: screenWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const columnCount = screenWidth >= 900 ? 4 : screenWidth >= 600 ? 3 : 2;
   const gap = 12;
   const horizontalPadding = 16;
+  const columnCount = 2;
   const cardWidth = (screenWidth - horizontalPadding * 2 - gap * (columnCount - 1)) / columnCount;
 
   const categories = useMemo(() => {
@@ -126,7 +125,7 @@ export default function Home({
         numColumns={columnCount}
         keyExtractor={(item) => item.id}
         columnWrapperStyle={[styles.row, { flexDirection: language === "ar" ? "row-reverse" : "row", gap }]}
-        contentContainerStyle={[styles.grid, { paddingBottom: 16 + insets.bottom + 62 }]}
+        contentContainerStyle={styles.grid}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
           <View style={{ width: cardWidth }}>

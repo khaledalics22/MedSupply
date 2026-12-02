@@ -7,6 +7,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     marginTop: 10,
     marginBottom: 10,
+    paddingHorizontal: 16, 
     gap: 8,
   },
   searchContainer: {

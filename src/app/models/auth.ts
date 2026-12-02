@@ -52,3 +52,26 @@ export interface AccountDecision {
   reason?: string;
   decidedAt: string;
 }
+
+export type ProfileLoadingStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'temporary-error' | 'pending' | 'rejected' | 'inactive';
+
+export type SessionRestoreResult =
+  | { kind: 'no-session' }
+  | { kind: 'authenticated'; user: User }
+  | { kind: 'missing-profile'; message: string }
+  | { kind: 'profile-error'; message: string }
+  | { kind: 'account-status'; status: 'pending' | 'rejected' | 'inactive'; message: string; rejectionReason?: string }
+  | { kind: 'invalid-session'; message: string };
+
+export class AuthSessionInvalidError extends Error {}
+export class ProfileTemporaryError extends Error {}
+export class ProfileMissingError extends Error {}
+export class ProfileAccountStatusError extends Error {
+  constructor(
+    public readonly status: 'pending' | 'rejected' | 'inactive',
+    message: string,
+    public readonly rejectionReason?: string,
+  ) {
+    super(message);
+  }
+}

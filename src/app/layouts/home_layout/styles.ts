@@ -7,7 +7,6 @@ export default StyleSheet.create({
   },
   header: {
     backgroundColor: APP_BACKGROUND,
-    paddingHorizontal: 16,
     paddingBottom: 0,
     flexShrink: 0,
   },
@@ -15,7 +14,6 @@ export default StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
   },
   headerActions: {
     flexDirection: 'row',

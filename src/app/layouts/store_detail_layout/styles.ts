@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_BORDER, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -85,7 +85,9 @@ export default StyleSheet.create({
   },
   tab: {
     flex: 1,
-    backgroundColor: '#EAF3FF',
+    backgroundColor: APP_SURFACE,
+    borderWidth: 1,
+    borderColor: APP_BORDER,
     borderRadius: 12,
     paddingVertical: 10,
     alignItems: 'center',

@@ -33,7 +33,7 @@ export default function AppHeader({
   const isArabic = resolvedLanguage === 'ar';
 
   return (
-    <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row', paddingTop: insets.top + 14 }]}>
+    <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row'}]}>
       <View style={[styles.headerRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         {onBack && (
           <TouchableOpacity

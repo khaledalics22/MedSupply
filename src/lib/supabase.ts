@@ -57,23 +57,71 @@ function createSupabaseClient(): SupabaseClient {
   });
 }
 
-const memoryStorage = new Map<string, string>();
+let nativeStorageFailureLogged = false;
+export type SupabaseNativeStorageStatus = 'browser' | 'native' | 'native-unavailable';
+export let supabaseNativeStorageStatus: SupabaseNativeStorageStatus = 'native';
+
+function logNativeStorageFailure(operation: 'get' | 'set' | 'remove', caught: unknown): void {
+  if (!__DEV__ || nativeStorageFailureLogged) return;
+  nativeStorageFailureLogged = true;
+  console.error('[DIAG][auth-storage] AsyncStorage operation failed', {
+    at: new Date().toISOString(),
+    operation,
+    reason: caught instanceof Error ? caught.message : 'unknown',
+  });
+}
 
 const supabaseStorage = {
   async getItem(key: string): Promise<string | null> {
     const browserStorage = (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
-    if (browserStorage) return browserStorage.getItem(key);
-    try { return await AsyncStorage.getItem(key); } catch { return memoryStorage.get(key) ?? null; }
+    if (browserStorage) {
+      supabaseNativeStorageStatus = 'browser';
+      return browserStorage.getItem(key);
+    }
+    try {
+      const value = await AsyncStorage.getItem(key);
+      supabaseNativeStorageStatus = 'native';
+      if (__DEV__) console.log('[DIAG][auth-storage] native session read', { at: new Date().toISOString(), found: value !== null });
+      return value;
+    } catch (caught) {
+      supabaseNativeStorageStatus = 'native-unavailable';
+      logNativeStorageFailure('get', caught);
+      return null;
+    }
   },
   async setItem(key: string, value: string): Promise<void> {
     const browserStorage = (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
-    if (browserStorage) { browserStorage.setItem(key, value); return; }
-    try { await AsyncStorage.setItem(key, value); } catch { memoryStorage.set(key, value); }
+    if (browserStorage) {
+      supabaseNativeStorageStatus = 'browser';
+      browserStorage.setItem(key, value);
+      return;
+    }
+    try {
+      await AsyncStorage.setItem(key, value);
+      supabaseNativeStorageStatus = 'native';
+      if (__DEV__) console.log('[DIAG][auth-storage] native session persisted', { at: new Date().toISOString() });
+    } catch (caught) {
+      supabaseNativeStorageStatus = 'native-unavailable';
+      logNativeStorageFailure('set', caught);
+      throw caught;
+    }
   },
   async removeItem(key: string): Promise<void> {
     const browserStorage = (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
-    if (browserStorage) { browserStorage.removeItem(key); return; }
-    try { await AsyncStorage.removeItem(key); } catch { memoryStorage.delete(key); }
+    if (browserStorage) {
+      supabaseNativeStorageStatus = 'browser';
+      browserStorage.removeItem(key);
+      return;
+    }
+    try {
+      await AsyncStorage.removeItem(key);
+      supabaseNativeStorageStatus = 'native';
+      if (__DEV__) console.log('[DIAG][auth-storage] native session removed', { at: new Date().toISOString() });
+    } catch (caught) {
+      supabaseNativeStorageStatus = 'native-unavailable';
+      logNativeStorageFailure('remove', caught);
+      throw caught;
+    }
   },
 };
 

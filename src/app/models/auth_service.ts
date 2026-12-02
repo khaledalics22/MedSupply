@@ -1,5 +1,10 @@
 import { supabase } from '../../lib/supabase';
-import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, User } from './auth';
+import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, SessionRestoreResult, User } from './auth';
+import { AuthSessionInvalidError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError } from './auth';
+
+function authDiag(event: string, details?: Record<string, unknown>): void {
+  if (__DEV__) console.log(`[DIAG][auth] ${event}`, { at: new Date().toISOString(), ...(details ?? {}) });
+}
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -22,12 +27,21 @@ function profileToUser(profile: Record<string, unknown>): User {
 }
 
 async function getAuthorizedProfile(): Promise<User> {
-  if (!supabase) throw new Error('Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.');
+  authDiag('profile load started');
+  if (!supabase) throw new ProfileTemporaryError('Supabase is not configured.');
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw new Error(`Unable to verify the Supabase session (${userError.code ?? 'AUTH_ERROR'}: ${userError.message}).`);
+  if (userError) {
+    authDiag('getUser failed', { errorCode: userError.code ?? 'AUTH_ERROR' });
+    const code = (userError.code ?? '').toLowerCase();
+    const message = (userError.message ?? '').toLowerCase();
+    const confirmedInvalid = code.includes('session') || code.includes('jwt') || code.includes('refresh') || message.includes('invalid jwt') || message.includes('session not found') || message.includes('refresh token');
+    if (confirmedInvalid) throw new AuthSessionInvalidError(userError.message);
+    throw new ProfileTemporaryError(`Unable to verify the current session temporarily (${userError.code ?? 'AUTH_ERROR'}: ${userError.message}).`);
+  }
   const authUser = userData.user;
-  if (!authUser) throw new Error('You are not signed in.');
+  authDiag('session user verified', { userId: authUser?.id });
+  if (!authUser) throw new AuthSessionInvalidError('You are not signed in.');
 
   const { data, error } = await supabase
     .from('profiles')
@@ -35,15 +49,20 @@ async function getAuthorizedProfile(): Promise<User> {
     .eq('id', authUser.id)
     .maybeSingle();
 
-  if (error) throw new Error(`Unable to retrieve your profile (${error.code ?? 'DB_ERROR'}: ${error.message}).`);
-  if (!data) throw new Error('Your profile could not be found. Please contact an administrator.');
+  if (error) {
+    authDiag('profile query failed', { errorCode: error.code ?? 'DB_ERROR' });
+    throw new ProfileTemporaryError(`Unable to retrieve your profile (${error.code ?? 'DB_ERROR'}: ${error.message}).`);
+  }
+  if (!data) {
+    authDiag('profile load failed', { reason: 'profile missing' });
+    throw new ProfileMissingError('Your profile could not be found. Please contact an administrator.');
+  }
 
   const user = profileToUser(data);
+  authDiag('profile load completed', { userId: user.id, role: user.role, accountStatus: user.accountStatus });
   if (user.role === 'admin') return user;
-  if (user.accountStatus === 'pending') throw new Error('Your registration is awaiting Admin approval.');
-  if (user.accountStatus === 'rejected') throw new Error(user.rejectionReason ? `Registration rejected: ${user.rejectionReason}` : 'Your registration was rejected.');
-  if (user.accountStatus === 'inactive') throw new Error('Your pharmacist account is inactive. Please contact an Administrator.');
-  if (user.accountStatus !== 'active') throw new Error('Your pharmacist account is not currently active.');
+  if (user.accountStatus === 'pending' || user.accountStatus === 'rejected' || user.accountStatus === 'inactive') return user;
+  if (user.accountStatus !== 'active') throw new ProfileTemporaryError('Your pharmacist account status could not be resolved.');
   return user;
 }
 
@@ -85,7 +104,9 @@ export class AuthService {
     }
     if (!data.user) throw new Error('Registration could not be completed.');
 
+    authDiag('registration sign-out requested');
     await supabase.auth.signOut();
+    authDiag('registration sign-out completed');
 
     return {
       id: data.user.id,
@@ -105,82 +126,131 @@ export class AuthService {
   async login(email: string, password: string): Promise<User> {
     if (!supabase) throw new Error('Supabase is not configured.');
 
+    authDiag('login started');
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail || !password) throw new Error('Please enter your email and password.');
 
     const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
-    if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Invalid email or password.' : error.message);
+    if (error) {
+      authDiag('password sign-in failed', { errorCode: error.code });
+      throw new Error(error.message === 'Invalid login credentials' ? 'Invalid email or password.' : error.message);
+    }
+    authDiag('password sign-in succeeded');
 
     try {
-      return await getAuthorizedProfile();
+      const user = await getAuthorizedProfile();
+      authDiag('login profile accepted', { userId: user.id, role: user.role });
+      return user;
     } catch (caught) {
-      await supabase.auth.signOut();
+      if (caught instanceof ProfileAccountStatusError) {
+        authDiag('login account status restricted', { status: caught.status });
+        const status = caught.status;
+        throw caught;
+      }
+      if (caught instanceof ProfileMissingError || caught instanceof ProfileTemporaryError) {
+        authDiag('login profile temporarily unavailable; session preserved', { reason: caught.message });
+        throw caught;
+      }
+      if (caught instanceof AuthSessionInvalidError) {
+        authDiag('confirmed invalid session during login; signing out', { reason: caught.message });
+        await supabase.auth.signOut();
+        throw caught;
+      }
+      authDiag('login profile unknown failure; session preserved', { reason: caught instanceof Error ? caught.message : 'unknown' });
       throw caught;
     }
   }
 
-  async restoreSession(): Promise<User | null> {
-    if (!supabase) return null;
+  async restoreSession(): Promise<SessionRestoreResult> {
+    authDiag('restore session started');
+    if (!supabase) {
+      authDiag('restore session failed', { reason: 'supabase unavailable' });
+      return { kind: 'profile-error', message: 'Supabase is unavailable. Please try again.' };
+    }
 
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) return null;
+    const { data, error } = await supabase.auth.getSession();
+    authDiag('getSession completed', { hasSession: Boolean(data.session), errorCode: error?.code });
+
+    if (error) {
+      const code = (error.code ?? '').toLowerCase();
+      const confirmedInvalid = code.includes('session') || code.includes('jwt') || code.includes('refresh');
+      if (confirmedInvalid) {
+        authDiag('confirmed invalid session from getSession', { errorCode: error.code });
+        await supabase.auth.signOut();
+        return { kind: 'invalid-session', message: 'Your session has expired. Please sign in again.' };
+      }
+      return { kind: 'profile-error', message: 'Session status could not be refreshed temporarily. Please retry.' };
+    }
+
+    if (!data.session) return { kind: 'no-session' };
 
     try {
-      return await getAuthorizedProfile();
-    } catch {
-      await supabase.auth.signOut();
-      return null;
+      const restored = await getAuthorizedProfile();
+      authDiag('restore session completed', { userId: restored.id, role: restored.role });
+      return { kind: 'authenticated', user: restored };
+    } catch (caught) {
+      if (caught instanceof AuthSessionInvalidError) {
+        authDiag('confirmed invalid session during profile restore', { reason: caught.message });
+        await supabase.auth.signOut();
+        return { kind: 'invalid-session', message: caught.message };
+      }
+      if (caught instanceof ProfileMissingError) {
+        authDiag('profile missing during restore; session preserved');
+        return { kind: 'missing-profile', message: caught.message };
+      }
+      if (caught instanceof ProfileTemporaryError) {
+        authDiag('temporary profile failure; session preserved', { reason: caught.message });
+        return { kind: 'profile-error', message: caught.message };
+      }
+      if (caught instanceof ProfileAccountStatusError) {
+        authDiag('account status resolved; session preserved', { status: caught.status });
+        return { kind: 'account-status', status: caught.status, message: caught.message, rejectionReason: caught.rejectionReason };
+      }
+      authDiag('unknown restore failure; session preserved', { reason: caught instanceof Error ? caught.message : 'unknown' });
+      return { kind: 'profile-error', message: 'Your profile could not be loaded temporarily. Please retry.' };
     }
   }
 
   async logout(): Promise<void> {
+    authDiag('explicit logout requested');
     if (!supabase) return;
     await supabase.auth.signOut();
+    authDiag('explicit logout completed');
   }
 
   async updateProfile(userId: string, input: ProfileUpdateInput): Promise<User> {
     if (!supabase) throw new Error('Supabase is not configured.');
 
     const user = await getAuthorizedProfile();
-    if (user.id !== userId) throw new Error('You can only update your own profile.');
+    if (user.id !== userId) throw new Error('You cannot update another user\'s profile.');
 
-    const fullName = input.fullName.trim();
-    const email = normalizeEmail(input.email);
-    const phone = input.phone.trim();
-    const pharmacyName = input.pharmacyName.trim();
-    const pharmacyAddress = input.pharmacyAddress.trim();
+    const updates: Record<string, unknown> = {};
+    if (input.fullName) updates.full_name = input.fullName.trim();
+    if (input.email) updates.email = normalizeEmail(input.email);
+    if (input.phone) updates.phone = input.phone.trim();
+    if (input.profilePicture !== undefined) updates.profile_picture = input.profilePicture.trim() || null;
+    if (input.pharmacyName) updates.pharmacy_name = input.pharmacyName.trim();
+    if (input.pharmacyAddress) updates.pharmacy_address = input.pharmacyAddress.trim();
 
-    if (!fullName || !email || !phone || !pharmacyName || !pharmacyAddress) {
-      throw new Error('Please complete all required profile fields.');
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Please enter a valid email address.');
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) throw new Error('Please enter a valid phone number.');
-
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('profiles')
-      .update({
-        full_name: fullName,
-        email,
-        phone,
-        profile_picture: input.profilePicture?.trim() || null,
-        pharmacy_name: pharmacyName,
-        pharmacy_address: pharmacyAddress,
-      })
-      .eq('id', userId)
-      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,role,account_status,rejection_reason,created_at')
-      .maybeSingle();
+      .update(updates)
+      .eq('id', userId);
 
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error('Profile not found.');
-    return profileToUser(data);
+    if (error) {
+      authDiag('profile update failed', { errorCode: error.code ?? 'DB_ERROR' });
+      throw new Error(`Unable to update profile (${error.code ?? 'DB_ERROR'}: ${error.message}).`);
+    }
+
+    authDiag('profile update succeeded', { userId });
+    return { ...user, ...updates };
   }
 
   async changePassword(userId: string, input: PasswordChangeInput): Promise<void> {
     if (!supabase) throw new Error('Supabase is not configured.');
 
     const user = await getAuthorizedProfile();
-    if (user.id !== userId) throw new Error('You can only change your own password.');
+    if (user.id !== userId) throw new Error('You cannot change another user\'s password.');
     if (!input.currentPassword || !input.newPassword || !input.confirmPassword) {
       throw new Error('Please complete all password fields.');
     }
@@ -191,10 +261,14 @@ export class AuthService {
 
     const { error } = await supabase.auth.updateUser({
       password: input.newPassword,
-      email: user.email,
     });
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      authDiag('password update failed', { errorCode: error.code ?? 'AUTH_ERROR' });
+      throw new Error(`Unable to change password (${error.code ?? 'AUTH_ERROR'}: ${error.message}).`);
+    }
+
+    authDiag('password update succeeded', { userId });
   }
 
   async getPharmacists(): Promise<User[]> {

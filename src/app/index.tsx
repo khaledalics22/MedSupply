@@ -261,13 +261,59 @@ export default function HomeScreen() {
 }
 
 function RoleBasedApp() {
-  const { user, isRestoring } = useAuthState();
+  const { language } = useAppState();
+  const { user, isRestoring, sessionPresent, profileStatus, profileError, retryProfile } = useAuthState();
+
+  if (__DEV__) {
+    console.log('[DIAG][navigation] auth route state', {
+      at: new Date().toISOString(),
+      isRestoring,
+      userId: user?.id ?? null,
+      role: user?.role ?? null,
+    });
+  }
 
   if (isRestoring) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF' }}>
           <View />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (sessionPresent && profileStatus === 'temporary-error') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>
+          <Text>{profileError ?? 'Unable to load your profile temporarily.'}</Text>
+          <TouchableOpacity onPress={() => void retryProfile()} style={{ marginTop: 16, height: 48, borderRadius: 12, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{t('retry', language)}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (sessionPresent && profileStatus === 'missing') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>
+          <Text>{profileError ?? 'Your account profile could not be found.'}</Text>
+          <TouchableOpacity onPress={() => void retryProfile()} style={{ marginTop: 16, height: 48, borderRadius: 12, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{t('retry', language)}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (sessionPresent && (profileStatus === 'pending' || profileStatus === 'rejected' || profileStatus === 'inactive')) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>
+          <Text>{profileError ?? t(profileStatus, language)}</Text>
         </View>
       </SafeAreaView>
     );

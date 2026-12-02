@@ -10,8 +10,7 @@ export default StyleSheet.create({
     flexShrink: 0,
     justifyContent: 'space-between',
     backgroundColor: APP_HEADER_BACKGROUND,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     marginBottom: 12,
   },
   searchIconWrap: {
