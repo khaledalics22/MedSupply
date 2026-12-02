@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -9,7 +9,7 @@ export default StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#208AEF',
+    backgroundColor: APP_HEADER_BACKGROUND,
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 12,
@@ -18,15 +18,14 @@ export default StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(32,138,239,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
+    color: '#102A43',
+    fontSize: 20,
     flex: 1,
-    fontSize: 22,
-    
-    color: '#fff',
   },
   content: {
     padding: 16,

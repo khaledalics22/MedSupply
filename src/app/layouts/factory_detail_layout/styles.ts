@@ -1,33 +1,11 @@
 import { StyleSheet } from 'react-native';
-import { APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F4F8FF',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#208AEF',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  title: {
-    color: '#fff',
-    fontSize: 20,
-    
-    flex: 1,
-  },
+  container: { flex: 1, backgroundColor: APP_BACKGROUND },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, paddingVertical: 14 },
+  backButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  title: { color: '#102A43', fontSize: 20, flex: 1 },
   content: {
     padding: 16,
     paddingBottom: 28,
@@ -43,7 +21,7 @@ export default StyleSheet.create({
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
     marginBottom: 20,
   },
   name: {

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -9,7 +9,7 @@ export default StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#208AEF',
+    backgroundColor: APP_HEADER_BACKGROUND,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
@@ -17,16 +17,15 @@ export default StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(32,138,239,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   title: {
-    color: '#fff',
-    fontSize: 20,
-    
     flex: 1,
+    color: '#102A43',
+    fontSize: 20,
   },
   content: {
     padding: 16,
@@ -56,10 +55,11 @@ export default StyleSheet.create({
   infoCard: {
     backgroundColor: APP_SURFACE,
     borderRadius: 16,
-    padding: 16,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
-    marginBottom: 16,
+    borderColor: '#E5EDF7',
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 14,
   },
   storeName: {
     color: '#1E2A39',
@@ -95,7 +95,6 @@ export default StyleSheet.create({
   tabText: {
     color: '#208AEF',
     fontSize: 12,
-    
   },
   tabTextActive: {
     color: '#fff',
@@ -111,14 +110,13 @@ export default StyleSheet.create({
   },
   orderCard: {
     backgroundColor: APP_SURFACE,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
   },
   orderId: {
     color: '#1E2A39',
-    
     marginBottom: 4,
   },
   orderMeta: {
@@ -127,7 +125,6 @@ export default StyleSheet.create({
   },
   orderStatus: {
     color: '#208AEF',
-    
     marginTop: 8,
     textTransform: 'capitalize',
   },

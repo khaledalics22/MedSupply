@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { APP_SURFACE } from '../../styles/theme';
+import { APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -41,7 +41,7 @@ export default StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -79,7 +79,7 @@ export default StyleSheet.create({
   },
   detailHeader: {
     height: 72,
-    backgroundColor: '#208AEF',
+    backgroundColor: APP_HEADER_BACKGROUND,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',

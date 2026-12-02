@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
+import AppHeader from '../../components/app_header';
 import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
 import { t, type LanguageCode } from '../../i18n';
@@ -62,6 +63,7 @@ export default function FactoryDetailLayout({
   if (loading) {
     return (
       <View style={styles.container}>
+        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
             <Ionicons name="arrow-back" size={20} color="#fff" />
@@ -75,6 +77,7 @@ export default function FactoryDetailLayout({
   if (error) {
     return (
       <View style={styles.container}>
+        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
             <Ionicons name="arrow-back" size={20} color="#fff" />
@@ -88,6 +91,7 @@ export default function FactoryDetailLayout({
   if (!factory || factory.status !== 'active') {
     return (
       <View style={styles.container}>
+        <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
         <View style={styles.header}>
           <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
           <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('factoryNotFound', language)}</Text>
@@ -98,6 +102,7 @@ export default function FactoryDetailLayout({
 
   return (
     <View style={styles.container}>
+      <AppHeader title={t('manufacturerDetails', language)} language={language} onBack={onBack} />
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity>
         <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{factory.name}</Text>

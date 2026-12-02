@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
+import AppHeader from '../../components/app_header';
 import { getLocalizedItem, t, type LanguageCode } from '../../i18n';
 import { Item, ItemType } from '../../utils/types';
 import styles from './styles';
@@ -81,12 +82,7 @@ export default function ItemDetailLayout({ item, language, onBack }: ItemDetailL
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={20} color="#fff" />
-        </TouchableOpacity>
-        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{localizedItem.name}</Text>
-      </View>
+      <AppHeader title={localizedItem.name} language={language} onBack={onBack} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Image source={{ uri: localizedItem.image }} style={styles.image} />

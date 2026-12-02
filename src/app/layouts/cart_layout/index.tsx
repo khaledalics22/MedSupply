@@ -43,18 +43,7 @@ export default function CartLayout({
   if (cart.length === 0) {
     return (
       <SafeAreaView edges={['bottom']} style={[styles.container, { direction: textDirection }]}>
-        <View style={styles.header}>
-          {onBack ? (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={onBack}
-              style={styles.backButton}
-            >
-              <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
-            </TouchableOpacity>
-          ) : null}
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('cart', language)}</Text>
-        </View>
+        <AppHeader title={t('cart', language)} language={language} onBack={onBack} />
         <View style={styles.emptyState}>
           <Ionicons name="cart-outline" size={44} color="#94A3B8" />
           <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('cartEmpty', language)}</Text>
@@ -74,14 +63,7 @@ export default function CartLayout({
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { direction: textDirection }]}>
-      <View style={styles.header}>
-        {onBack ? (
-          <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
-          </TouchableOpacity>
-        ) : null}
-        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('cart', language)}</Text>
-      </View>
+      <AppHeader title={t('cart', language)} language={language} onBack={onBack} />
       {stockMessage ? (
         <View style={styles.stockMessage}>
           <Text style={[styles.stockMessageText, { textAlign, writingDirection: textDirection }]}>{stockMessage}</Text>

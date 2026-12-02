@@ -1,39 +1,21 @@
 import { StyleSheet } from 'react-native';
-import { APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export default StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F4F8FF',
-    padding: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  backButton: {
-    paddingVertical: 8,
-    paddingRight: 12,
-  },
+  container: { flex: 1, backgroundColor: APP_BACKGROUND, paddingHorizontal: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: -16, marginBottom: 18 },
+  backButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(32,138,239,0.12)', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   backText: {
     color: '#208AEF',
     
   },
-  title: {
-    color: '#0F172A',
-    fontSize: 22,
-    fontWeight: '800',
-    flex: 1,
-    textAlign: 'center',
-    marginRight: 48,
-  },
+  title: { flex: 1, color: '#102A43', fontSize: 20 },
   summaryCard: {
     backgroundColor: APP_SURFACE,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
   },
   section: {
     color: '#0F172A',

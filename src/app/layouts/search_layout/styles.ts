@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { APP_BACKGROUND, APP_SURFACE } from '../../styles/theme';
+import { APP_BACKGROUND, APP_SURFACE, APP_HEADER_BACKGROUND } from '../../styles/theme';
 
 export default StyleSheet.create({
   container: {
@@ -7,10 +7,10 @@ export default StyleSheet.create({
     backgroundColor: APP_BACKGROUND,
   },
   header: {
-    flexShrink: 0, 
+    flexShrink: 0,
     justifyContent: 'space-between',
-    backgroundColor: '#208AEF',
-    paddingHorizontal: 12,
+    backgroundColor: APP_HEADER_BACKGROUND,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     marginBottom: 12,
   },
@@ -32,11 +32,11 @@ export default StyleSheet.create({
   },
   dropDownMenu: {
     backgroundColor: APP_SURFACE,
-    borderRadius: 10,
-    marginHorizontal: 12,
+    borderRadius: 12,
+    marginHorizontal: 16,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
     overflow: 'hidden',
   },
   menuHeader: {
@@ -127,9 +127,9 @@ export default StyleSheet.create({
   },
   sellerResultCard: {
     backgroundColor: APP_SURFACE,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
     padding: 12,
     marginBottom: 12,
   },

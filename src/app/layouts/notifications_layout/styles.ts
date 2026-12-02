@@ -11,11 +11,11 @@ export default StyleSheet.create({
   },
   card: {
     backgroundColor: APP_SURFACE,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E7EEF9',
+    borderColor: '#E5EDF7',
   },
   cardRead: {
     opacity: 0.72,

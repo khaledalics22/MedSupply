@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, type LanguageCode } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
+import AppHeader from '../../components/app_header';
 
 export default function CheckoutLayout({
   language,
@@ -64,10 +65,7 @@ export default function CheckoutLayout({
 
   return (
     <View style={[styles.container, { direction: textDirection }]}>
-      <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#208AEF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('checkout', language)}</Text>
-      </View>
+      <AppHeader title={t('checkout', language)} language={language} onBack={onBack} />
 
       {issues.length > 0 ? (
         <View style={styles.issuesBox}>

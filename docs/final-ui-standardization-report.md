@@ -95,13 +95,39 @@ Primary files include:
 
 ## 9. Diagnostics and runtime/visual validation
 
-- VS Code diagnostics were checked for the theme and modified shared component/layout files.
-- No diagnostics were reported after the completed edit pass.
-- Runtime and visual browser validation could not be claimed because the app was not reopened in a verified Expo session during this final pass.
-- RTL and LTR behavior was checked by source review for existing language-reactive direction logic; no i18n values or direction logic were changed.
+- Workspace diagnostics report no remaining errors.
+- Runtime validation attempted with `npm run web -- --host 0.0.0.0`.
+- Expo startup was blocked by host GLIBC/GLIBCXX incompatibility; no browser or on-device visual validation was performed.
+- RTL/LTR, narrow-screen, status-bar, navigation, and floating-control visual checks remain runtime tasks.
 
 ## 10. Remaining inconsistencies
 
 - Custom screen headers should ultimately reuse `AppHeader` or an explicit shared header variant to fully remove remaining per-layout fixed heights and icon color literals.
 - Several Admin headers still need runtime safe-area verification on Android/iOS; source integration was not validated on-device.
 - Runtime visual screenshots were not captured in this pass.
+
+## Gap-closure status
+
+This pass addressed concrete implementation gaps: remaining custom/header blue surfaces, light/detail headers, card border inconsistencies, search/filter surfaces, Cart style regressions, and spacing-sensitive screens. Workspace diagnostics were rerun after edits.
+
+## Header inventory
+
+- Shared `AppHeader`: used by Cart, Checkout, Factory/Manufacturer Detail, Item Detail, Product Detail, Store Detail, Pharmacist Orders, Home, Beauty Products, Specialties, Manufacturers, Stores, Notifications, and Best Prices.
+- AppHeader is safe-area-aware, language-direction reactive, and uses `APP_HEADER_BACKGROUND` with 40 px back/action controls.
+- Admin Dashboard retains a dashboard-specific identity/action header, now light and direction-aware.
+- Admin Orders, Product Overview, Store/Manufacturer/Pharmacist Management retain 72 px fixed title bars because they include management-specific back/add/edit actions. They use `APP_HEADER_BACKGROUND`.
+- Admin/Pharmacist detail and form headers retain small fixed back/title/action structures, with `APP_HEADER_BACKGROUND` and blue-tinted controls.
+- Favorites retains a simple custom back/title header; Profile retains a custom avatar/profile header. Both use `APP_HEADER_BACKGROUND`.
+- Search retains a dedicated search/filter wrapper because it owns filter-menu behavior; the actual field uses the shared 48 px white `SearchBar` styling.
+
+## Card and spacing status
+
+- Shared GridItem, ProductCard, Dashboard, Admin lists, Store/Manufacturer/Pharmacist cards, detail cards, Cart, Checkout, Search results, Favorites, Notifications, and Profile panels use pure white surfaces where they are content containers.
+- Main cards are standardized to 16 px radii and `#E5EDF7` borders. Inner images/placeholders remain neutral and distinct.
+- Screen horizontal content generally uses 16 px, list bottom padding uses at least 24 px, and scroll/detail screens retain 32 px final spacing where appropriate.
+
+## Diagnostics and runtime
+
+- Workspace diagnostics: **No errors found**.
+- Runtime validation attempted with `npm run web -- --host 0.0.0.0`, but Expo/Node startup failed due to missing host GLIBC/GLIBCXX compatibility versions.
+- Therefore RTL/LTR, narrow-screen, status-bar, bottom-navigation, floating-button, and screenshot validation could not be performed and are not claimed.

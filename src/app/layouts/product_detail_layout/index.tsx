@@ -3,6 +3,7 @@ import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AppHeader from '../../components/app_header';
 import ProductCard from '../../components/product_card';
 import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
@@ -64,12 +65,7 @@ export default function ProductDetailLayout({
   if (loading) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
-          </TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingProduct', language)}</Text>
-        </View>
+        <AppHeader title={t('loadingProduct', language)} language={language} onBack={onBack} />
       </View>
     );
   }
@@ -77,12 +73,7 @@ export default function ProductDetailLayout({
   if (error) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
-          </TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProductTitle', language)}</Text>
-        </View>
+        <AppHeader title={t('unableLoadProductTitle', language)} language={language} onBack={onBack} />
         <Text style={[styles.value, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProduct', language)}</Text>
       </View>
     );
@@ -91,12 +82,7 @@ export default function ProductDetailLayout({
   if (!product) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-            <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
-          </TouchableOpacity>
-          <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('productNotFound', language)}</Text>
-        </View>
+        <AppHeader title={t('productNotFound', language)} language={language} onBack={onBack} />
       </View>
     );
   }
@@ -105,12 +91,7 @@ export default function ProductDetailLayout({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backButton}>
-          <Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#fff" />
-        </TouchableOpacity>
-        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{product.name}</Text>
-      </View>
+      <AppHeader title={product.name} language={language} onBack={onBack} />
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 16 + insets.bottom }]}>
         <Image source={{ uri: product.image ?? 'https://picsum.photos/seed/product/200' }} style={styles.image} />

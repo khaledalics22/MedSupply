@@ -7,6 +7,7 @@ import type { Order, OrderLineSnapshot } from '../../models/data_types';
 import { useAppState } from '../../state/app_state';
 import { useAuthState } from '../../state/auth_state';
 import styles from './styles';
+import AppHeader from '../../components/app_header';
 
 export default function OrdersLayout({ language, onBack }: { language: LanguageCode; onBack: () => void }) {
   const { orders, ordersLoading, ordersError, refreshOrders, reorderOrder } = useAppState();
@@ -42,7 +43,7 @@ export default function OrdersLayout({ language, onBack }: { language: LanguageC
 
     return (
       <View style={[styles.container, { direction: textDirection }]}>
-        <View style={[styles.detailHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity onPress={() => setSelectedOrderId(null)} style={styles.detailBack} accessibilityRole="button" accessibilityLabel={t('back', language)}><Ionicons name={isArabic ? 'arrow-forward' : 'arrow-back'} size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.detailTitle, { textAlign, writingDirection: textDirection }]}>{t('orderDetails', language)}</Text></View>
+        <AppHeader title={t('orderDetails', language)} language={language} onBack={() => setSelectedOrderId(null)} />
         <ScrollView contentContainerStyle={styles.detailList}>
           <View style={styles.detailCard}><Text style={styles.orderId}>{selectedOrder.id}</Text><Text style={styles.status}>{statusLabel(selectedOrder.status)}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{selectedOrder.createdAt}</Text>{selectedOrder.completedAt ? <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('completedColon', language)} {formatDate(selectedOrder.completedAt)}</Text> : null}<Text style={styles.total}>{selectedOrder.totalPrice.toFixed(2)} {currency}</Text>{selectedOrder.rejectionReason ? <View style={styles.reasonBox}><Text style={[styles.reasonLabel, { textAlign, writingDirection: textDirection }]}>{t('rejectionReason', language)}</Text><Text style={[styles.reasonText, { textAlign, writingDirection: textDirection }]}>{selectedOrder.rejectionReason}</Text></View> : null}</View>
           <View style={styles.timeline}>{timelineSteps.map((step, index) => <View key={index} style={[styles.timelineStep, step.active && styles.timelineStepActive]}><View style={[styles.timelineBullet, step.active && styles.timelineBulletActive]} /><Text style={[styles.timelineLabel, step.active && styles.timelineLabelActive, { writingDirection: textDirection }]}>{step.label}</Text></View>)}</View>

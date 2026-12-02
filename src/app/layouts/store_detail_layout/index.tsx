@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useEffect, useMemo, useState } from 'react';
 
+import AppHeader from '../../components/app_header';
 import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
 import { matchesAnySearch } from '../../utils/search';
@@ -50,7 +51,7 @@ export default function StoreDetailLayout({
 
   return (
     <View style={[styles.container, { direction: textDirection }]}>
-      <View style={styles.header}><TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}><Ionicons name="arrow-back" size={20} color="#fff" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{store.name}</Text></View>
+      <AppHeader title={store.name} language={language} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.imageWrap}><Image source={{ uri: store.image ?? 'https://picsum.photos/seed/store/240' }} style={styles.image} /><TouchableOpacity style={styles.favoriteButton} activeOpacity={0.8} onPress={() => toggleFavoriteStore(storeId)}><Ionicons name={isFavorite ? 'heart' : 'heart-outline'} size={18} color={isFavorite ? '#FF4D67' : '#fff'} /></TouchableOpacity></View>
         <View style={styles.infoCard}><Text style={[styles.storeName, { textAlign, writingDirection: textDirection }]}>{store.name}</Text><Text style={[styles.storeDescription, { textAlign, writingDirection: textDirection }]}>{store.description === 'No description available' ? t('noDescriptionAvailable', language) : (store.description ?? t('noDescriptionAvailable', language))}</Text><Text style={[styles.detailText, { textAlign, writingDirection: textDirection }]}>{store.address ?? t('addressUnavailable', language)}</Text><Text style={[styles.detailText, { textAlign, writingDirection: textDirection }]}>{t('ratingLabel', language)}: {store.rating ?? 0}/5</Text></View>
