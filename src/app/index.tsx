@@ -287,7 +287,7 @@ function RoleBasedApp() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>
-          <Text>{profileError ?? 'Unable to load your profile temporarily.'}</Text>
+          <Text>{profileError}</Text>
           <TouchableOpacity onPress={() => void retryProfile()} style={{ marginTop: 16, height: 48, borderRadius: 12, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{t('retry', language)}</Text>
           </TouchableOpacity>
@@ -300,7 +300,7 @@ function RoleBasedApp() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>
-          <Text>{profileError ?? 'Your account profile could not be found.'}</Text>
+          <Text>{profileError}</Text>
           <TouchableOpacity onPress={() => void retryProfile()} style={{ marginTop: 16, height: 48, borderRadius: 12, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{t('retry', language)}</Text>
           </TouchableOpacity>
@@ -309,7 +309,11 @@ function RoleBasedApp() {
     );
   }
 
-  if (sessionPresent && (profileStatus === 'pending' || profileStatus === 'rejected' || profileStatus === 'inactive')) {
+  if (sessionPresent && profileStatus === 'pending') {
+    return <AuthLayout />;
+  }
+
+  if (sessionPresent && (profileStatus === 'rejected' || profileStatus === 'inactive')) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F8FF', padding: 24 }}>

@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, SessionRestoreResult, User } from './auth';
 import { AuthSessionInvalidError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError } from './auth';
+import * as ExpoFileSystem from 'expo-file-system/legacy';
 
 function authDiag(event: string, details?: Record<string, unknown>): void {
   if (__DEV__) console.log(`[DIAG][auth] ${event}`, { at: new Date().toISOString(), ...(details ?? {}) });
@@ -19,6 +20,7 @@ function profileToUser(profile: Record<string, unknown>): User {
     profilePicture: profile.profile_picture ? String(profile.profile_picture) : undefined,
     pharmacyName: profile.pharmacy_name ? String(profile.pharmacy_name) : undefined,
     pharmacyAddress: profile.pharmacy_address ? String(profile.pharmacy_address) : undefined,
+    pharmacyImageUrls: Array.isArray(profile.pharmacy_image_urls) ? profile.pharmacy_image_urls.map((value) => String(value)) : undefined,
     role: profile.role === 'admin' ? 'admin' : 'pharmacist',
     accountStatus: profile.account_status as User['accountStatus'],
     rejectionReason: profile.rejection_reason ? String(profile.rejection_reason) : undefined,
@@ -33,6 +35,10 @@ async function getAuthorizedProfile(): Promise<User> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) {
     authDiag('getUser failed', { errorCode: userError.code ?? 'AUTH_ERROR' });
+    if (isInvalidRefreshTokenError(userError)) {
+      authDiag('confirmed invalid refresh token during getUser');
+      throw new AuthSessionInvalidError('Your session has expired. Please sign in again.');
+    }
     const code = (userError.code ?? '').toLowerCase();
     const message = (userError.message ?? '').toLowerCase();
     const confirmedInvalid = code.includes('session') || code.includes('jwt') || code.includes('refresh') || message.includes('invalid jwt') || message.includes('session not found') || message.includes('refresh token');
@@ -45,7 +51,7 @@ async function getAuthorizedProfile(): Promise<User> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,role,account_status,rejection_reason,created_at')
+    .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,role,account_status,rejection_reason,created_at')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -64,6 +70,66 @@ async function getAuthorizedProfile(): Promise<User> {
   if (user.accountStatus === 'pending' || user.accountStatus === 'rejected' || user.accountStatus === 'inactive') return user;
   if (user.accountStatus !== 'active') throw new ProfileTemporaryError('Your pharmacist account status could not be resolved.');
   return user;
+}
+
+function extensionForImage(image: { name: string; mimeType: string }): string {
+  const fromName = image.name.split('.').pop()?.toLowerCase();
+  if (fromName && ['jpg', 'jpeg', 'png', 'webp'].includes(fromName)) return fromName === 'jpeg' ? 'jpg' : fromName;
+  if (image.mimeType === 'image/png') return 'png';
+  if (image.mimeType === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = globalThis.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
+}
+
+function uniqueRegistrationImagePath(userId: string, index: number, image: { name: string; mimeType: string }): string {
+  const extension = extensionForImage(image);
+  const cryptoApi = globalThis as typeof globalThis & { crypto?: { randomUUID?: () => string } };
+  const uniqueId = cryptoApi.crypto?.randomUUID
+    ? cryptoApi.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}-${index}`;
+  return `${userId}/${uniqueId}.${extension}`;
+}
+
+async function cleanupRegistrationImagePaths(paths: string[]): Promise<void> {
+  if (!supabase || paths.length === 0) return;
+  const { error } = await supabase.storage
+    .from('pharmacy-registration-images')
+    .remove(paths);
+  if (error) authDiag('registration image cleanup failed', { errorCode: error.name });
+}
+
+async function uploadRegistrationImages(userId: string, images: NonNullable<RegistrationInput['pharmacyImages']>): Promise<string[]> {
+  if (!supabase || images.length === 0) return [];
+
+  const uploadedPaths: string[] = [];
+  for (let index = 0; index < images.length; index += 1) {
+    const image = images[index];
+    const base64 = await ExpoFileSystem.readAsStringAsync(image.uri, { encoding: ExpoFileSystem.EncodingType.Base64 });
+    const body = base64ToArrayBuffer(base64);
+    const path = uniqueRegistrationImagePath(userId, index, image);
+
+    const { data, error } = await supabase.storage
+      .from('pharmacy-registration-images')
+      .upload(path, body, {
+        contentType: image.mimeType,
+        cacheControl: '3600',
+        upsert: false,
+      });
+
+    if (error || !data) {
+      await cleanupRegistrationImagePaths(uploadedPaths);
+      authDiag('registration image upload failed', { index, errorCode: error?.name });
+      throw new Error('One or more pharmacy images could not be uploaded.');
+    }
+    uploadedPaths.push(data.path);
+  }
+  return uploadedPaths;
 }
 
 export class AuthService {
@@ -103,6 +169,25 @@ export class AuthService {
       throw new Error(error.message);
     }
     if (!data.user) throw new Error('Registration could not be completed.');
+
+    try {
+      if (input.pharmacyImages && input.pharmacyImages.length > 0) {
+        const uploadedPaths = await uploadRegistrationImages(data.user.id, input.pharmacyImages);
+        const { error: profileUpdateError } = await supabase
+          .from('profiles')
+          .update({ pharmacy_image_urls: uploadedPaths })
+          .eq('id', data.user.id);
+
+        if (profileUpdateError) {
+          await cleanupRegistrationImagePaths(uploadedPaths);
+          authDiag('registration image profile association failed', { errorCode: profileUpdateError.code ?? 'DB_ERROR' });
+          throw new Error('Pharmacy images were uploaded, but their profile association could not be saved.');
+        }
+      }
+    } catch (caught) {
+      authDiag('registration image upload/association failed', { reason: caught instanceof Error ? caught.message : 'unknown' });
+      throw caught;
+    }
 
     authDiag('registration sign-out requested');
     await supabase.auth.signOut();
@@ -189,6 +274,11 @@ export class AuthService {
       authDiag('restore session completed', { userId: restored.id, role: restored.role });
       return { kind: 'authenticated', user: restored };
     } catch (caught) {
+      if (isInvalidRefreshTokenError(caught)) {
+        authDiag('confirmed invalid refresh token during restore');
+        await supabase.auth.signOut();
+        return { kind: 'invalid-session', message: 'Your session has expired. Please sign in again.' };
+      }
       if (caught instanceof AuthSessionInvalidError) {
         authDiag('confirmed invalid session during profile restore', { reason: caught.message });
         await supabase.auth.signOut();
@@ -275,7 +365,7 @@ export class AuthService {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('profiles')
-      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,role,account_status,rejection_reason,created_at')
+      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,role,account_status,rejection_reason,created_at')
       .eq('role', 'pharmacist')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);
@@ -316,3 +406,16 @@ export class AuthService {
 }
 
 export const authService = new AuthService();
+
+function isInvalidRefreshTokenError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  const code = ('code' in error && typeof (error as { code?: unknown }).code === 'string')
+    ? String((error as { code: string }).code).toLowerCase()
+    : '';
+  return code.includes('refresh_token')
+    || code.includes('refresh_token_not_found')
+    || code === 'invalid_grant'
+    || message.includes('invalid refresh token')
+    || message.includes('refresh token not found');
+}

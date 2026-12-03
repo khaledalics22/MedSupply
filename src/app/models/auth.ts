@@ -13,12 +13,19 @@ export interface User {
   accountStatus?: PharmacistAccountStatus;
   rejectionReason?: string;
   accountDecisions?: AccountDecision[];
+  pharmacyImageUrls?: string[];
 }
 
 export interface AuthAccount {
   user: User;
   passwordHash: string;
 }
+
+export type PharmacyRegistrationImage = {
+  uri: string;
+  name: string;
+  mimeType: string;
+};
 
 export interface RegistrationInput {
   fullName: string;
@@ -28,6 +35,7 @@ export interface RegistrationInput {
   confirmPassword: string;
   pharmacyName?: string;
   pharmacyAddress?: string;
+  pharmacyImages?: PharmacyRegistrationImage[];
 }
 
 export interface ProfileUpdateInput {

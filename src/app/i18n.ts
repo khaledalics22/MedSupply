@@ -7,6 +7,13 @@ export const languageOptions: { code: LanguageCode; label: string }[] = [
 
 export const translations = {
   en: {
+    pharmacyImagesLabel:
+      "Insert Pharmacy Picture, a bill, license, location code",
+    addPharmacyImages: "Select images",
+    addMorePharmacyImages: "Add more images",
+    removeImage: "Remove",
+    imageUploadFailed:
+      "Some pharmacy images could not be uploaded. Registration was not completed.",
     home: "Home",
     search: "Search",
     lookFor: "Look for",
@@ -344,6 +351,8 @@ export const translations = {
     trustedMarketplace: "Trusted pharmacy marketplace",
     name: "Name",
     english: "English",
+    pendingAdminApproval: "Your account is pending Admin approval.",
+    checkStatus: "Check status",
     arabic: "Arabic",
     cartItems: "Cart, {{count}} items",
     categoryBaby: "Baby",
@@ -710,6 +719,8 @@ export const translations = {
     stores: "المتاجر",
     twoDaysAgo: "قبل يومين",
     twoHoursAgo: "قبل ساعتين",
+    checkStatus: "تحقق من الحالة",
+    pendingAdminApproval: "في انتظار موافقة المسؤول",
     unableLoadBeautyProducts: "تعذر تحميل منتجات الجمال.",
     unableLoadBestPrices: "تعذر تحميل أفضل الأسعار.",
     unableLoadFactories: "تعذر تحميل المصانع.",
@@ -1056,6 +1067,11 @@ export const translations = {
     deactivateAccountText:
       "سيمنع ذلك الحساب من تسجيل الدخول وتقديم طلبات جديدة.",
     reactivateAccountQuestion: "إعادة تفعيل الحساب؟",
+    pharmacyImagesLabel: "أدخل صورة الصيدلية، فاتورة، رخصة، رمز الموقع",
+    addPharmacyImages: "اختيار الصور",
+    addMorePharmacyImages: "إضافة المزيد من الصور",
+    removeImage: "إزالة",
+    imageUploadFailed: "تعذر رفع بعض صور الصيدلية. لم يتم إكمال التسجيل.",
     reactivateAccountText: "سيتيح ذلك للحساب تسجيل الدخول مرة أخرى.",
     loadingManufacturer: "جارٍ تحميل المصنع...",
     manufacturerNameRequired: "اسم المصنع *",

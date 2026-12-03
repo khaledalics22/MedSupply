@@ -11,6 +11,7 @@ type AuthStateContextValue = {
   sessionPresent: boolean;
   profileStatus: ProfileLoadingStatus;
   profileError: string | null;
+  pendingLoginNotice: boolean;
   retryProfile: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
   register: (input: RegistrationInput) => Promise<User>;
@@ -27,6 +28,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   const [sessionPresent, setSessionPresent] = useState(false);
   const [profileStatus, setProfileStatus] = useState<ProfileLoadingStatus>('idle');
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [pendingLoginNotice, setPendingLoginNotice] = useState(false);
   const restoreGeneration = useRef(0);
   const restoreInFlight = useRef(false);
   const pendingRestoreReason = useRef<string | null>(null);
@@ -59,6 +61,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setProfileStatus(result.user.accountStatus && result.user.accountStatus !== 'active' ? result.user.accountStatus : 'ready');
         setProfileError(null);
       } else if (result.kind === 'invalid-session') {
+        void authService.logout().catch(() => undefined);
         setSessionPresent(false);
         setUser(null);
         setProfileStatus('idle');
@@ -115,6 +118,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setProfileStatus('idle');
         setProfileError(null);
+        setPendingLoginNotice(false);
         setIsRestoring(false);
         return;
       }
@@ -136,6 +140,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   }, [restore]);
 
   const login = async (email: string, password: string) => {
+    setPendingLoginNotice(false);
     try {
       const authenticatedUser = await authService.login(email, password);
       setSessionPresent(true);
@@ -143,6 +148,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
       setProfileStatus(authenticatedUser.accountStatus && authenticatedUser.accountStatus !== 'active' ? authenticatedUser.accountStatus : 'ready');
       setProfileError(null);
       setIsRestoring(false);
+      setPendingLoginNotice(authenticatedUser.role === 'pharmacist' && authenticatedUser.accountStatus === 'pending');
       if (__DEV__) console.log('[DIAG][auth-state] login accepted', { at: new Date().toISOString(), userId: authenticatedUser.id, role: authenticatedUser.role });
       return authenticatedUser;
     } catch (caught) {
@@ -152,6 +158,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setProfileStatus(caught.status);
         setProfileError(caught.message);
         setIsRestoring(false);
+        setPendingLoginNotice(caught.status === 'pending');
       } else if (caught instanceof ProfileMissingError) {
         setSessionPresent(true);
         setUser(null);
@@ -170,6 +177,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   };
 
   const register = async (input: RegistrationInput) => {
+    setPendingLoginNotice(false);
     const registeredUser = await authService.register(input);
     setUser(null);
     await authService.logout();
@@ -178,6 +186,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     restoreGeneration.current += 1;
+    setPendingLoginNotice(false);
     if (__DEV__) console.log('[DIAG][auth-state] explicit logout called', { at: new Date().toISOString() });
     await authService.logout();
     setSessionPresent(false);
@@ -200,7 +209,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     await authService.changePassword(user.id, input);
   };
 
-  const value = useMemo(() => ({ user, isRestoring, sessionPresent, profileStatus, profileError, retryProfile, login, register, logout, updateProfile, changePassword }), [user, isRestoring, sessionPresent, profileStatus, profileError, retryProfile]);
+  const value = useMemo(() => ({ user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, retryProfile, login, register, logout, updateProfile, changePassword }), [user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, retryProfile]);
   return <AuthStateContext.Provider value={value}>{children}</AuthStateContext.Provider>;
 }
 

@@ -1,14 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, ToastAndroid, TouchableOpacity, View } from 'react-native';
 
 import { useAppState } from '../../state/app_state';
 import { useAuthState } from '../../state/auth_state';
+import { ProfileAccountStatusError } from '../../models/auth';
 import { t } from '../../i18n';
 import styles from './styles';
 
+type SelectedPharmacyImage = {
+  uri: string;
+  name: string;
+  mimeType: string;
+};
+
 export default function AuthLayout() {
-  const { login, register } = useAuthState();
+  const { login, register, pendingLoginNotice } = useAuthState();
   const { language, setLanguage } = useAppState();
   const pendingExit = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -25,6 +33,7 @@ export default function AuthLayout() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [forgotVisible, setForgotVisible] = useState(false);
+  const [selectedPharmacyImages, setSelectedPharmacyImages] = useState<SelectedPharmacyImage[]>([]);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -56,11 +65,18 @@ export default function AuthLayout() {
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register({ fullName, email, phone, password, confirmPassword, pharmacyName, pharmacyAddress });
+        await register({ fullName, email, phone, password, confirmPassword, pharmacyName, pharmacyAddress, pharmacyImages: selectedPharmacyImages });
         setSuccess(t('registrationSubmitted', language));
       }
-    } catch {
-      setError(t('authenticationFailed', language));
+    } catch (caught) {
+      if (caught instanceof ProfileAccountStatusError && caught.status === 'pending') {
+        setError('');
+      } else {
+        const message = caught instanceof Error ? caught.message : '';
+        setError(message.toLowerCase().includes('pharmacy image')
+          ? t('imageUploadFailed', language)
+          : t('authenticationFailed', language));
+      }
     } finally {
       setLoading(false);
     }
@@ -71,6 +87,44 @@ export default function AuthLayout() {
     setMode((current) => current === 'login' ? 'register' : 'login');
     setPassword('');
     setConfirmPassword('');
+    setSelectedPharmacyImages([]);
+  };
+
+  const selectPharmacyImages = async () => {
+    resetFeedback();
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError(t('imageUploadFailed', language));
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 0,
+      quality: 0.85,
+      allowsEditing: false,
+      exif: false,
+    });
+
+    if (result.canceled) return;
+
+    const additions = result.assets
+      .filter((asset) => Boolean(asset.uri))
+      .map((asset, index) => ({
+        uri: asset.uri,
+        name: asset.fileName ?? `pharmacy-document-${Date.now()}-${index}.jpg`,
+        mimeType: asset.mimeType ?? 'image/jpeg',
+      }));
+
+    setSelectedPharmacyImages((current) => {
+      const existingUris = new Set(current.map((image) => image.uri));
+      return [...current, ...additions.filter((image) => !existingUris.has(image.uri))];
+    });
+  };
+
+  const removePharmacyImage = (uri: string) => {
+    setSelectedPharmacyImages((current) => current.filter((image) => image.uri !== uri));
   };
 
   useEffect(() => {
@@ -80,6 +134,7 @@ export default function AuthLayout() {
         setMode('login');
         setPassword('');
         setConfirmPassword('');
+        setSelectedPharmacyImages([]);
         return true;
       }
       if (pendingExit.current) {
@@ -118,7 +173,7 @@ export default function AuthLayout() {
           <View style={styles.languageRow}>
             {(['en', 'ar'] as const).map((code) => (
               <TouchableOpacity key={code} style={[styles.languageButton, language === code && styles.languageButtonActive]} onPress={() => setLanguage(code)}>
-                <Text style={[styles.languageText, language === code && styles.languageTextActive]}>{code === 'en' ? 'English' : 'العربية'}</Text>
+                <Text style={[styles.languageText, language === code && styles.languageTextActive]}>{code === 'en' ? t('english', language) : t('arabic', language)}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -162,6 +217,44 @@ export default function AuthLayout() {
           ) : (
             <TouchableOpacity style={styles.forgotButton} onPress={() => setForgotVisible(true)}><Text style={styles.forgotText}>{t('forgotPassword', language)}</Text></TouchableOpacity>
           )}
+
+          {mode === 'register' ? (
+            <View style={styles.fieldWrap}>
+              <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyImagesLabel', language)}</Text>
+              <TouchableOpacity
+                style={[styles.imagePickerButton, selectedPharmacyImages.length > 0 && styles.imagePickerButtonWithImages]}
+                onPress={() => void selectPharmacyImages()}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="images-outline" size={21} color="#208AEF" />
+                <Text style={styles.imagePickerText}>{t(selectedPharmacyImages.length > 0 ? 'addMorePharmacyImages' : 'addPharmacyImages', language)}</Text>
+              </TouchableOpacity>
+
+              {selectedPharmacyImages.length > 0 ? (
+                <View style={[styles.imagePreviewGrid, { direction: textDirection }]}> 
+                  {selectedPharmacyImages.map((image) => (
+                    <View key={image.uri} style={styles.imagePreviewItem}>
+                      <Image source={{ uri: image.uri }} style={styles.imagePreview} resizeMode="cover" />
+                      <TouchableOpacity
+                        style={styles.imageRemoveButton}
+                        onPress={() => removePharmacyImage(image.uri)}
+                        activeOpacity={0.8}
+                        accessibilityLabel={t('removeImage', language)}
+                      >
+                        <Ionicons name="close" size={16} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {mode === 'login' && pendingLoginNotice ? (
+            <Text style={[styles.pendingApprovalText, { textAlign, writingDirection: textDirection }]}>
+              {t('pendingAdminApproval', language)}
+            </Text>
+          ) : null}
 
           <TouchableOpacity style={[styles.primaryButton, loading && styles.primaryButtonDisabled]} onPress={() => void submit()} disabled={loading}><Text style={loading ? styles.loadingText : styles.primaryText}>{loading ? t('pleaseWait', language) : mode === 'login' ? t('login', language) : t('createAccount', language)}</Text></TouchableOpacity>
 

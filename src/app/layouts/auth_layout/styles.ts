@@ -38,4 +38,12 @@ export default StyleSheet.create({
   languageButtonActive: { borderColor: '#208AEF', backgroundColor: '#EEF6FF' },
   languageText: { color: '#64748B', fontWeight: '800' },
   languageTextActive: { color: '#208AEF' },
+  imagePickerButton: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#D9E3EF', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  imagePickerButtonWithImages: { borderColor: '#BFDFFF' },
+  imagePickerText: { color: '#208AEF', fontWeight: '800' },
+  imagePreviewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  imagePreviewItem: { width: 92, height: 92, position: 'relative' },
+  imagePreview: { width: '100%', height: '100%', borderRadius: 12, backgroundColor: '#EEF6FF' },
+  imageRemoveButton: { position: 'absolute', top: -5, right: -5, width: 28, height: 28, borderRadius: 14, backgroundColor: '#BE123C', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
+  pendingApprovalText: { color: '#9A3412', lineHeight: 20, marginBottom: 12, fontWeight: '700' },
 });

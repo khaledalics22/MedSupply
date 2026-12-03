@@ -185,7 +185,25 @@ The decisive event is whether `restoreSession()` reaches `restore profile failed
 
 Source verification confirms native storage uses AsyncStorage with `persistSession: true`, `autoRefreshToken: true`, and no memory fallback. Actual application-restart persistence has not been runtime-tested in this pass.
 
-## 10. Review of restoration synchronization and native AsyncStorage
+## 10. Invalid refresh-token fix
+
+The exact Supabase error `Invalid Refresh Token: Refresh Token Not Found` is now recognized as a confirmed invalid-session condition.
+
+Targeted behavior:
+
+- `getUser()` recognizes refresh-token-not-found and invalid-refresh-token errors.
+- Direct restore catches recognize the same error text/class.
+- The stale session is cleared through `supabase.auth.signOut()` and local auth state becomes unauthenticated.
+- Network/profile temporary failures do not trigger this stale-token branch.
+- Valid refresh success continues through `TOKEN_REFRESHED` handling normally.
+
+No UI, profile, or registration behavior was changed beyond stale-session cleanup.
+
+Runtime verification still required:
+
+- Reopen a device/app session after deleting or invalidating the refresh token.
+- Confirm the SDK emits `SIGNED_OUT` or the targeted invalid-refresh result.
+- Confirm AsyncStorage session data is removed and Login is displayed without a repeated refresh error loop.
 
 ### Restoration synchronization review
 
@@ -222,3 +240,41 @@ Package compatibility and storage API usage are verified at source/package level
 - Native package compatibility: verified as Expo-bundled 2.2.0 with supported API methods.
 - Native storage failure handling: fixed to surface failures rather than silently fall back to memory.
 - Actual restart persistence: not runtime-verified in this pass.
+
+## 11. Pending pharmacist account behavior investigation
+
+### Result
+
+The current Pending screen behavior is intentional from a status-routing perspective. It is not stale status mapping:
+
+- `getAuthorizedProfile()` maps `profiles.account_status` into `User.accountStatus`.
+- Pending, rejected, and inactive pharmacist profiles are returned as authenticated `User` objects rather than converted into invalid sessions.
+- `AuthStateProvider.restore()` sets `sessionPresent = true`, `user = restored user`, and `profileStatus` to `pending` for the restricted status.
+- `RoleBasedApp` checks `profileStatus === 'pending'` and renders the Pending/approval state instead of `AppContent`.
+- Login uses the same account-status mapping and sets the pending `profileStatus` in `AuthStateProvider.login()`.
+
+### Approval propagation
+
+Admin approval executes `approve_pharmacist_registration`, which updates `profiles.account_status` to `active` in the database.
+
+The target pharmacist session is not automatically notified because:
+
+- Profile approval is performed by a separate Admin session.
+- The pending pharmacist has no Supabase Realtime subscription for profile changes.
+- `onAuthStateChange` handles auth events only; profile status changes do not emit `SIGNED_IN`, `INITIAL_SESSION`, or `TOKEN_REFRESHED` for the pharmacist.
+- The pending route does not poll `retryProfile()` or call profile restoration automatically.
+- The existing listener does not handle `USER_UPDATED`, although that event is available in the installed Supabase auth types.
+
+Therefore, after approval, the existing app remains on Pending until it performs a new profile restoration (for example, app restart or a future manual retry) and only then changes to active/application state.
+
+### Smallest proposed correction
+
+No approval bypass or database change is needed. The smallest app correction would be one of:
+
+1. Add a manual or automatic refresh action to the pending route that calls `retryProfile()`, or
+2. Add a periodic pending-status check with `restore('pending-status-refresh')` and a non-disruptive interval, or
+3. Listen for `USER_UPDATED` only if a profile update reliably generates that event and then rerun profile restoration.
+
+The recommended smallest implementation is a manual "Check status" action using the existing `retryProfile()` API, optionally followed by a conservative polling interval. This preserves approval restrictions and updates the same `profileStatus`/`user` state when the profile becomes active.
+
+No changes were made in this investigation.

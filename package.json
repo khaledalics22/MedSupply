@@ -9,6 +9,7 @@
     "eas": "^0.1.0",
     "expo": "~58.0.13",
     "expo-constants": "~58.0.12",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.13",
     "expo-router": "~58.0.22",
     "expo-status-bar": "~58.0.3",
