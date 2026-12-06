@@ -564,6 +564,7 @@ export const translations = {
     passwordResetUnavailable: "Password reset is currently unavailable.",
     orderPlacedTimeline: "Order placed",
     pendingReviewTimeline: "Pending review",
+    rejectedRegistration: "Your registration has been rejected",
     rejectedTimeline: "Rejected",
     approvedTimeline: "Approved",
     completedTimeline: "Completed",
@@ -628,6 +629,7 @@ export const translations = {
     closeImageViewer: "إغلاق عارض الصور",
     previousImage: "الصورة السابقة",
     nextImage: "الصورة التالية",
+    rejectedRegistration: "تم رفض التسجيل",
     deleteProductText:
       "سيتم إزالة هذا المنتج من الإدارة العادية وقوائم الصيادلة. ستبقى الطلبات التاريخية دون تغيير.",
     descriptionLabel: "الوصف",

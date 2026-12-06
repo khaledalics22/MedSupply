@@ -12,6 +12,7 @@ type AuthStateContextValue = {
   profileStatus: ProfileLoadingStatus;
   profileError: string | null;
   pendingLoginNotice: boolean;
+  rejectedLoginNotice: boolean;
   retryProfile: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
   register: (input: RegistrationInput) => Promise<User>;
@@ -29,6 +30,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   const [profileStatus, setProfileStatus] = useState<ProfileLoadingStatus>('idle');
   const [profileError, setProfileError] = useState<string | null>(null);
   const [pendingLoginNotice, setPendingLoginNotice] = useState(false);
+  const [rejectedLoginNotice, setRejectedLoginNotice] = useState(false);
   const restoreGeneration = useRef(0);
   const restoreInFlight = useRef(false);
   const pendingRestoreReason = useRef<string | null>(null);
@@ -119,6 +121,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setProfileStatus('idle');
         setProfileError(null);
         setPendingLoginNotice(false);
+        setRejectedLoginNotice(false);
         setIsRestoring(false);
         return;
       }
@@ -141,6 +144,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     setPendingLoginNotice(false);
+    setRejectedLoginNotice(false);
     try {
       const authenticatedUser = await authService.login(email, password);
       setSessionPresent(true);
@@ -159,6 +163,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setProfileError(caught.message);
         setIsRestoring(false);
         setPendingLoginNotice(caught.status === 'pending');
+        setRejectedLoginNotice(caught.status === 'rejected');
       } else if (caught instanceof ProfileMissingError) {
         setSessionPresent(true);
         setUser(null);
@@ -178,6 +183,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
 
   const register = async (input: RegistrationInput) => {
     setPendingLoginNotice(false);
+    setRejectedLoginNotice(false);
     const registeredUser = await authService.register(input);
     setUser(null);
     await authService.logout();
@@ -187,6 +193,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     restoreGeneration.current += 1;
     setPendingLoginNotice(false);
+    setRejectedLoginNotice(false);
     if (__DEV__) console.log('[DIAG][auth-state] explicit logout called', { at: new Date().toISOString() });
     await authService.logout();
     setSessionPresent(false);
@@ -209,7 +216,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     await authService.changePassword(user.id, input);
   };
 
-  const value = useMemo(() => ({ user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, retryProfile, login, register, logout, updateProfile, changePassword }), [user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, retryProfile]);
+  const value = useMemo(() => ({ user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, rejectedLoginNotice, retryProfile, login, register, logout, updateProfile, changePassword }), [user, isRestoring, sessionPresent, profileStatus, profileError, pendingLoginNotice, rejectedLoginNotice, retryProfile]);
   return <AuthStateContext.Provider value={value}>{children}</AuthStateContext.Provider>;
 }
 

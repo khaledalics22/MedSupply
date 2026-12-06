@@ -16,7 +16,7 @@ type SelectedPharmacyImage = {
 };
 
 export default function AuthLayout() {
-  const { login, register, pendingLoginNotice } = useAuthState();
+  const { login, register, pendingLoginNotice, rejectedLoginNotice } = useAuthState();
   const { language, setLanguage } = useAppState();
   const pendingExit = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,7 +69,7 @@ export default function AuthLayout() {
         setSuccess(t('registrationSubmitted', language));
       }
     } catch (caught) {
-      if (caught instanceof ProfileAccountStatusError && caught.status === 'pending') {
+      if (caught instanceof ProfileAccountStatusError && (caught.status === 'pending' || caught.status === 'rejected')) {
         setError('');
       } else {
         const message = caught instanceof Error ? caught.message : '';
@@ -253,6 +253,11 @@ export default function AuthLayout() {
           {mode === 'login' && pendingLoginNotice ? (
             <Text style={[styles.pendingApprovalText, { textAlign, writingDirection: textDirection }]}>
               {t('pendingAdminApproval', language)}
+            </Text>
+          ) : null}
+          {mode === 'login' && rejectedLoginNotice ? (
+            <Text style={[styles.pendingApprovalText, { textAlign, writingDirection: textDirection }]}> 
+              {t('rejectedRegistration', language)}
             </Text>
           ) : null}
 
