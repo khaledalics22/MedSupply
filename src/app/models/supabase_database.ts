@@ -12,6 +12,7 @@ import type {
   OrderActionResult,
   Order,
   OrderLineSnapshot,
+  DeliveryCoverage,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -260,29 +261,30 @@ export class SupabaseProviderDatabase {
   async addStore(input: StoreInput): Promise<Store> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('stores').insert({
-      name: input.name.trim(), description: input.description?.trim() || null,
-      image_url: input.image?.trim() || null, address: input.address.trim(),
-      phone: input.phone.trim(), contact_person: input.contactPerson.trim(), status: input.status,
-      minimum_order_value: input.minimumOrderValue,
-    }).select('*').single();
+    const { data: storeId, error } = await client.rpc('create_store_with_delivery_coverage', {
+      provider: input,
+      coverage: this.coveragePayload(input.deliveryCoverage ?? []),
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) throw new Error('Supabase did not return the created store.');
-    return this.mapStore(data);
+    if (!storeId) throw new Error('Supabase did not return the created store.');
+    const store = await this.getStoreById(String(storeId));
+    if (!store) throw new Error('Created store could not be loaded.');
+    return store;
   }
 
   async updateStore(storeId: string, input: StoreInput): Promise<Store> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('stores').update({
-      name: input.name.trim(), description: input.description?.trim() || null,
-      image_url: input.image?.trim() || null, address: input.address.trim(),
-      phone: input.phone.trim(), contact_person: input.contactPerson.trim(), status: input.status,
-      minimum_order_value: input.minimumOrderValue,
-    }).eq('id', storeId).is('deleted_at', null).select('*').single();
+    const { data: updatedId, error } = await client.rpc('update_store_with_delivery_coverage', {
+      target_store_id: storeId,
+      provider: input,
+      coverage: this.coveragePayload(input.deliveryCoverage ?? []),
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) throw new Error('Supabase did not return the updated store.');
-    return this.mapStore(data);
+    if (!updatedId) throw new Error('Supabase did not return the updated store.');
+    const store = await this.getStoreById(String(updatedId));
+    if (!store) throw new Error('Updated store could not be loaded.');
+    return store;
   }
 
   async setStoreStatus(storeId: string, status: 'active' | 'inactive'): Promise<Store> {
@@ -315,29 +317,30 @@ export class SupabaseProviderDatabase {
   async addFactory(input: ManufacturerInput): Promise<Factory> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('manufacturers').insert({
-      name: input.name.trim(), description: input.description?.trim() || null,
-      image_url: input.image?.trim() || null, address: input.address.trim(),
-      phone: input.phone.trim(), contact_person: input.contactPerson.trim(), status: input.status,
-      minimum_order_value: input.minimumOrderValue,
-    }).select('*').single();
+    const { data: manufacturerId, error } = await client.rpc('create_manufacturer_with_delivery_coverage', {
+      provider: input,
+      coverage: this.coveragePayload(input.deliveryCoverage ?? []),
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) throw new Error('Supabase did not return the created manufacturer.');
-    return this.mapFactory(data);
+    if (!manufacturerId) throw new Error('Supabase did not return the created manufacturer.');
+    const factory = await this.getFactoryById(String(manufacturerId));
+    if (!factory) throw new Error('Created manufacturer could not be loaded.');
+    return factory;
   }
 
   async updateFactory(factoryId: string, input: ManufacturerInput): Promise<Factory> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('manufacturers').update({
-      name: input.name.trim(), description: input.description?.trim() || null,
-      image_url: input.image?.trim() || null, address: input.address.trim(),
-      phone: input.phone.trim(), contact_person: input.contactPerson.trim(), status: input.status,
-      minimum_order_value: input.minimumOrderValue,
-    }).eq('id', factoryId).is('deleted_at', null).select('*').single();
+    const { data: updatedId, error } = await client.rpc('update_manufacturer_with_delivery_coverage', {
+      target_manufacturer_id: factoryId,
+      provider: input,
+      coverage: this.coveragePayload(input.deliveryCoverage ?? []),
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) throw new Error('Supabase did not return the updated manufacturer.');
-    return this.mapFactory(data);
+    if (!updatedId) throw new Error('Supabase did not return the updated manufacturer.');
+    const factory = await this.getFactoryById(String(updatedId));
+    if (!factory) throw new Error('Updated manufacturer could not be loaded.');
+    return factory;
   }
 
   async setFactoryStatus(factoryId: string, status: 'active' | 'inactive'): Promise<Factory> {
@@ -504,6 +507,56 @@ export class SupabaseProviderDatabase {
     const { data, error } = await client.rpc('complete_order', { target_order_id: orderId });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapOrderActionResult(data, 'completed');
+  }
+
+  private coveragePayload(coverage: DeliveryCoverage[]) {
+    return coverage.map((item) => ({ governorate_id: item.governorateId, city_id: item.cityId ?? null, area_id: item.areaId ?? null }));
+  }
+
+  async getStoreDeliveryCoverage(storeId: string): Promise<DeliveryCoverage[]> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.from('store_delivery_areas').select('governorate_id,city_id,area_id').eq('store_id', storeId);
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    return this.mapCoverageRows(data ?? []);
+  }
+
+  async getManufacturerDeliveryCoverage(manufacturerId: string): Promise<DeliveryCoverage[]> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.from('manufacturer_delivery_areas').select('governorate_id,city_id,area_id').eq('manufacturer_id', manufacturerId);
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    return this.mapCoverageRows(data ?? []);
+  }
+
+  private async mapCoverageRows(rows: Array<Record<string, unknown>>): Promise<DeliveryCoverage[]> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const governorateIds = [...new Set(rows.map((row) => String(row.governorate_id)).filter(Boolean))];
+    const cityIds = [...new Set(rows.map((row) => row.city_id ? String(row.city_id) : '').filter(Boolean))];
+    const areaIds = [...new Set(rows.map((row) => row.area_id ? String(row.area_id) : '').filter(Boolean))];
+    const governorates = governorateIds.length ? await client.from('egypt_governorates').select('id,name_ar,name_en').in('id', governorateIds) : { data: [], error: null };
+    const cities = cityIds.length ? await client.from('egypt_cities').select('id,name_ar,name_en').in('id', cityIds) : { data: [], error: null };
+    const areas = areaIds.length ? await client.from('egypt_areas').select('id,name_ar,name_en').in('id', areaIds) : { data: [], error: null };
+    if (governorates.error || cities.error || areas.error) throw new Error('Unable to load delivery coverage location names.');
+    const governorateMap = new Map((governorates.data ?? []).map((row: Record<string, unknown>) => [String(row.id), row]));
+    const cityMap = new Map((cities.data ?? []).map((row: Record<string, unknown>) => [String(row.id), row]));
+    const areaMap = new Map((areas.data ?? []).map((row: Record<string, unknown>) => [String(row.id), row]));
+    return rows.map((row) => {
+      const governorate = governorateMap.get(String(row.governorate_id));
+      const city = row.city_id ? cityMap.get(String(row.city_id)) : undefined;
+      const area = row.area_id ? areaMap.get(String(row.area_id)) : undefined;
+      return {
+        governorateId: String(row.governorate_id), cityId: row.city_id ? String(row.city_id) : undefined,
+        areaId: row.area_id ? String(row.area_id) : undefined,
+        governorateNameAr: governorate ? String(governorate.name_ar ?? governorate.name_en ?? '') : undefined,
+        governorateNameEn: governorate ? String(governorate.name_en ?? governorate.name_ar ?? '') : undefined,
+        cityNameAr: city ? String(city.name_ar ?? city.name_en ?? '') : undefined,
+        cityNameEn: city ? String(city.name_en ?? city.name_ar ?? '') : undefined,
+        areaNameAr: area ? String(area.name_ar ?? area.name_en ?? '') : undefined,
+        areaNameEn: area ? String(area.name_en ?? area.name_ar ?? '') : undefined,
+      };
+    });
   }
 }
 

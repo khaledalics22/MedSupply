@@ -165,6 +165,7 @@ export interface StoreInput {
   image?: string;
   status: StoreStatus;
   minimumOrderValue: number;
+  deliveryCoverage: DeliveryCoverage[];
 }
 
 export interface ManufacturerInput {
@@ -176,6 +177,7 @@ export interface ManufacturerInput {
   image?: string;
   status: ManufacturerStatus;
   minimumOrderValue: number;
+  deliveryCoverage: DeliveryCoverage[];
 }
 
 export interface ProductInput {
@@ -229,3 +231,18 @@ export interface OrderActionResult {
   orderId: string;
   status: 'approved' | 'rejected' | 'completed';
 }
+
+export type DeliveryCoverage = {
+  governorateId: string;
+  cityId?: string;
+  areaId?: string;
+  governorateName?: string;
+  cityName?: string;
+  areaName?: string;
+  governorateNameAr?: string;
+  cityNameAr?: string;
+  areaNameAr?: string;
+  governorateNameEn?: string;
+  cityNameEn?: string;
+  areaNameEn?: string;
+};

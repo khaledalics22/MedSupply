@@ -93,6 +93,8 @@ class ProviderAwareDatabase extends Database {
   getAllOrdersAsync() { return this.supabaseProviders.getAllOrdersAsync(); }
   getOwnOrdersAsync(pharmacistId: string) { return this.supabaseProviders.getOwnOrdersAsync(pharmacistId); }
   getOrderByIdAsync(orderId: string) { return this.supabaseProviders.getOrderByIdAsync(orderId); }
+  getStoreDeliveryCoverageAsync(storeId: string) { return this.supabaseProviders.getStoreDeliveryCoverage(storeId); }
+  getManufacturerDeliveryCoverageAsync(manufacturerId: string) { return this.supabaseProviders.getManufacturerDeliveryCoverage(manufacturerId); }
 }
 
 export const iocContainer = IoCContainer.getInstance();

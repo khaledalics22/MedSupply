@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-import type { Factory, ManufacturerInput, ManufacturerStatus } from '../../models/data_types';
+import type { Factory, ManufacturerInput, ManufacturerStatus, DeliveryCoverage } from '../../models/data_types';
 import { iocContainer } from '../../models/ioc_container';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
+import DeliveryCoverageSection from '../../components/delivery_coverage_section';
 
 export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: { factoryId?: string; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
@@ -23,6 +24,7 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
   const [confirmSave, setConfirmSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [minimumOrderValue, setMinimumOrderValue] = useState(factory?.minimumOrderValue?.toFixed(2) ?? '0.00');
+  const [deliveryCoverage, setDeliveryCoverage] = useState<DeliveryCoverage[]>([]);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -31,11 +33,12 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
     if (!factoryId) { setLoading(false); return; }
     let active = true;
     iocContainer.getDatabase().getFactoryByIdAsync(factoryId)
-      .then((item) => {
+      .then(async (item) => {
         if (!active) return;
         setFactory(item); setName(item?.name ?? ''); setContactPerson(item?.contactPerson ?? ''); setPhone(item?.phone ?? '');
         setAddress(typeof item?.location === 'string' ? item.location : item?.address ?? ''); setDescription(item?.description ?? ''); setImage(item?.image ?? '');
         setStatus(item?.status ?? 'active'); setMinimumOrderValue(item?.minimumOrderValue?.toFixed(2) ?? '0.00');
+        if (item) setDeliveryCoverage(await iocContainer.getDatabase().getManufacturerDeliveryCoverageAsync(item.id));
       })
       .catch(() => { if (active) setError(t('unableLoadManufacturerFallback', language)); })
       .finally(() => { if (active) setLoading(false); });
@@ -49,6 +52,7 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
     const minimum = Number(minimumOrderValue);
     if (!minimumOrderValue.trim() || !Number.isFinite(minimum)) return t('minimumOrderValidNumber', language);
     if (minimum < 0) return t('minimumOrderNonNegative', language);
+    if (deliveryCoverage.length === 0) return t('deliveryCoverageRequired', language);
     return '';
   };
 
@@ -57,7 +61,7 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
     if (validation) { setError(validation); return; }
     if (saving) return;
     setSaving(true); setError('');
-    const input: ManufacturerInput = { name, contactPerson, phone, address, description, image, status, minimumOrderValue: Number(minimumOrderValue) };
+    const input: ManufacturerInput = { name, contactPerson, phone, address, description, image, status, minimumOrderValue: Number(minimumOrderValue), deliveryCoverage };
     try {
       if (factory) await iocContainer.getDatabase().updateFactoryAsync(factory.id, input);
       else await iocContainer.getDatabase().addFactoryAsync(input);
@@ -85,6 +89,7 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
           <Field language={language} label={t('minimumOrderValueEGPRequired', language)} value={minimumOrderValue} onChangeText={setMinimumOrderValue} placeholder="0.00" numeric />
           <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('statusRequired', language)}</Text>
           <View style={[styles.statusRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['active', 'inactive'] as ManufacturerStatus[]).map((option) => <TouchableOpacity key={option} style={[styles.statusOption, status === option && styles.statusOptionActive]} onPress={() => setStatus(option)}><Ionicons name={option === 'active' ? 'checkmark-circle' : 'pause-circle'} size={18} color={status === option ? '#208AEF' : '#94A3B8'} /><Text style={[styles.statusText, status === option && styles.statusTextActive, { textAlign, writingDirection: textDirection }]}>{t(option, language)}</Text></TouchableOpacity>)}</View>
+          <DeliveryCoverageSection language={language} value={deliveryCoverage} onChange={(coverage) => { setDeliveryCoverage(coverage); setError(''); }} />
           <TouchableOpacity style={styles.saveButton} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }} disabled={saving}><Text style={[styles.saveText, { textAlign, writingDirection: textDirection }]}>{saving ? t('saving', language) : factory ? t('saveChanges', language) : t('addManufacturer', language)}</Text></TouchableOpacity>
         </ScrollView>
         <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{factory ? t('saveManufacturerChangesQuestion', language) : t('addManufacturerQuestion', language)}</Text><Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{t('confirmManufacturerSave', language)}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save}><Text style={[styles.confirmText, { textAlign, writingDirection: textDirection }]}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>

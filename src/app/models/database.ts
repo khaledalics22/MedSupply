@@ -15,6 +15,7 @@ import {
   type OrderCreationResult,
   type OrderActionResult,
   type Order,
+  type DeliveryCoverage,
 } from './data_types';
 
 export abstract class Database {
@@ -84,6 +85,9 @@ export abstract class Database {
   abstract setProviderProductStatusAsync(productId: string, isAvailable: boolean): Promise<Product>;
   abstract softDeleteProviderProductAsync(productId: string): Promise<void>;
   abstract findProviderProductDuplicateAsync(providerType: ProducerType, providerId: string, name: string, dosage: string, excludeProductId?: string): Promise<Product | undefined>;
+
+  abstract getStoreDeliveryCoverageAsync(storeId: string): Promise<DeliveryCoverage[]>;
+  abstract getManufacturerDeliveryCoverageAsync(manufacturerId: string): Promise<DeliveryCoverage[]>;
 }
 
 export class MockDatabase extends Database {
@@ -470,6 +474,8 @@ export class MockDatabase extends Database {
     product.isAvailable = false;
   }
   async findProviderProductDuplicateAsync(providerType: ProducerType, providerId: string, name: string, dosage: string, excludeProductId?: string): Promise<Product | undefined> { return this.findProviderProductDuplicate(providerType, providerId, name, dosage, excludeProductId); }
+  async getStoreDeliveryCoverageAsync(_storeId: string): Promise<DeliveryCoverage[]> { return []; }
+  async getManufacturerDeliveryCoverageAsync(_manufacturerId: string): Promise<DeliveryCoverage[]> { return []; }
 
   // Async order methods
   async createOrderAsync(items: OrderCreationItem[]): Promise<OrderCreationResult> {
