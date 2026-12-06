@@ -25,6 +25,7 @@ function profileToUser(profile: Record<string, unknown>): User {
     accountStatus: profile.account_status as User['accountStatus'],
     rejectionReason: profile.rejection_reason ? String(profile.rejection_reason) : undefined,
     createdAt: String(profile.created_at ?? new Date().toISOString()),
+    areaId: profile.area_id ? String(profile.area_id) : undefined,
   };
 }
 
@@ -51,7 +52,7 @@ async function getAuthorizedProfile(): Promise<User> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,role,account_status,rejection_reason,created_at')
+    .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -156,8 +157,10 @@ export class AuthService {
         data: {
           full_name: fullName,
           phone,
+          role: 'pharmacist',
           pharmacy_name: input.pharmacyName?.trim() || null,
           pharmacy_address: input.pharmacyAddress?.trim() || null,
+          area_id: input.areaId?.trim() || null,
         },
       },
     });
@@ -365,7 +368,7 @@ export class AuthService {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('profiles')
-      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,role,account_status,rejection_reason,created_at')
+      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
       .eq('role', 'pharmacist')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);

@@ -46,4 +46,12 @@ export default StyleSheet.create({
   imagePreview: { width: '100%', height: '100%', borderRadius: 12, backgroundColor: '#EEF6FF' },
   imageRemoveButton: { position: 'absolute', top: -5, right: -5, width: 28, height: 28, borderRadius: 14, backgroundColor: '#BE123C', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
   pendingApprovalText: { color: '#9A3412', lineHeight: 20, marginBottom: 12, fontWeight: '700' },
+  locationSelect: { height: 50, borderWidth: 1, borderColor: '#D9E3EF', borderRadius: 12, backgroundColor: '#FBFDFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  locationSelectText: { flex: 1, color: '#102A43', fontWeight: '600' },
+  locationDisabled: { opacity: 0.55 },
+  locationLoading: { color: '#718096', marginBottom: 12, fontSize: 13 },
+  locationModalCard: { maxHeight: '70%' },
+  locationModalList: { maxHeight: 420 },
+  locationOption: { minHeight: 50, borderTopWidth: 1, borderTopColor: '#EEF4F9', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
+  locationOptionText: { flex: 1, color: '#334E68', fontWeight: '700', marginRight: 10 },
 });

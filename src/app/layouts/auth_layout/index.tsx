@@ -8,11 +8,18 @@ import { useAuthState } from '../../state/auth_state';
 import { ProfileAccountStatusError } from '../../models/auth';
 import { t } from '../../i18n';
 import styles from './styles';
+import { supabase } from '../../../lib/supabase';
 
 type SelectedPharmacyImage = {
   uri: string;
   name: string;
   mimeType: string;
+};
+
+type LocationOption = {
+  id: string;
+  name_ar: string;
+  name_en: string;
 };
 
 export default function AuthLayout() {
@@ -34,6 +41,14 @@ export default function AuthLayout() {
   const [success, setSuccess] = useState('');
   const [forgotVisible, setForgotVisible] = useState(false);
   const [selectedPharmacyImages, setSelectedPharmacyImages] = useState<SelectedPharmacyImage[]>([]);
+  const [governorates, setGovernorates] = useState<LocationOption[]>([]);
+  const [cities, setCities] = useState<LocationOption[]>([]);
+  const [areas, setAreas] = useState<LocationOption[]>([]);
+  const [selectedGovernorateId, setSelectedGovernorateId] = useState('');
+  const [selectedCityId, setSelectedCityId] = useState('');
+  const [selectedAreaId, setSelectedAreaId] = useState('');
+  const [locationsLoading, setLocationsLoading] = useState(false);
+  const [locationModal, setLocationModal] = useState<'governorate' | 'city' | 'area' | null>(null);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -48,15 +63,22 @@ export default function AuthLayout() {
 
   const submit = async () => {
     resetFeedback();
-    const validation = mode === 'login'
-      ? validateLogin()
-      : (!fullName.trim() || !email.trim() || !phone.trim() || !pharmacyName.trim() || !pharmacyAddress.trim() || !password || !confirmPassword
-        ? t('completeRequiredFields', language)
-        : !/^\S+@\S+\.\S+$/.test(email.trim())
-          ? t('invalidEmail', language)
-          : !/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password)
-            ? t('passwordRequirements', language)
-            : password !== confirmPassword ? t('passwordsDoNotMatch', language) : '');
+    let validation = '';
+    if (mode === 'login') {
+      validation = validateLogin();
+    } else {
+      if (!fullName.trim() || !email.trim() || !phone.trim() || !pharmacyName.trim() || !pharmacyAddress.trim() || !password || !confirmPassword) {
+        validation = t('completeRequiredFields', language);
+      } else if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+        validation = t('invalidEmail', language);
+      } else if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password)) {
+        validation = t('passwordRequirements', language);
+      } else if (password !== confirmPassword) {
+        validation = t('passwordsDoNotMatch', language);
+      } else if (!selectedGovernorateId || !selectedCityId || !selectedAreaId) {
+        validation = t('allLocationFieldsRequired', language);
+      }
+    }
 
     if (validation) { setError(validation); return; }
 
@@ -65,7 +87,7 @@ export default function AuthLayout() {
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register({ fullName, email, phone, password, confirmPassword, pharmacyName, pharmacyAddress, pharmacyImages: selectedPharmacyImages });
+        await register({ fullName, email, phone, password, confirmPassword, pharmacyName, pharmacyAddress, pharmacyImages: selectedPharmacyImages, areaId: selectedAreaId });
         setSuccess(t('registrationSubmitted', language));
       }
     } catch (caught) {
@@ -88,6 +110,10 @@ export default function AuthLayout() {
     setPassword('');
     setConfirmPassword('');
     setSelectedPharmacyImages([]);
+    setSelectedGovernorateId('');
+    setSelectedCityId('');
+    setSelectedAreaId('');
+    setLocationModal(null);
   };
 
   const selectPharmacyImages = async () => {
@@ -135,6 +161,10 @@ export default function AuthLayout() {
         setPassword('');
         setConfirmPassword('');
         setSelectedPharmacyImages([]);
+        setSelectedGovernorateId('');
+        setSelectedCityId('');
+        setSelectedAreaId('');
+        setLocationModal(null);
         return true;
       }
       if (pendingExit.current) {
@@ -157,6 +187,82 @@ export default function AuthLayout() {
       exitTimer.current = null;
     };
   }, [mode, language]);
+
+  useEffect(() => {
+    if (mode !== 'register' || !supabase) return;
+
+    let active = true;
+    setLocationsLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from('egypt_governorates')
+        .select('id,name_ar,name_en')
+        .eq('is_active', true)
+        .order('name_en', { ascending: true });
+      if (!active) return;
+      if (error) {
+        setError(t('unableLoadLocations', language));
+        setGovernorates([]);
+      } else {
+        setGovernorates((data ?? []) as LocationOption[]);
+      }
+      setLocationsLoading(false);
+    })();
+
+    return () => { active = false; };
+  }, [mode, language]);
+
+  useEffect(() => {
+    setSelectedCityId('');
+    setSelectedAreaId('');
+    setCities([]);
+    setAreas([]);
+
+    if (!selectedGovernorateId || !supabase) return;
+
+    let active = true;
+    setLocationsLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from('egypt_cities')
+        .select('id,name_ar,name_en')
+        .eq('is_active', true)
+        .eq('governorate_id', selectedGovernorateId)
+        .order('name_en', { ascending: true });
+      if (!active) return;
+      if (error) setError(t('unableLoadLocations', language));
+      else setCities((data ?? []) as LocationOption[]);
+      setLocationsLoading(false);
+    })();
+
+    return () => { active = false; };
+  }, [selectedGovernorateId, language]);
+
+  useEffect(() => {
+    setSelectedAreaId('');
+    setAreas([]);
+
+    if (!selectedCityId || !supabase) return;
+
+    let active = true;
+    setLocationsLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from('egypt_areas')
+        .select('id,name_ar,name_en')
+        .eq('is_active', true)
+        .eq('city_id', selectedCityId)
+        .order('name_en', { ascending: true });
+      if (!active) return;
+      if (error) setError(t('unableLoadLocations', language));
+      else setAreas((data ?? []) as LocationOption[]);
+      setLocationsLoading(false);
+    })();
+
+    return () => { active = false; };
+  }, [selectedCityId, language]);
+
+  const locationName = (option: LocationOption) => language === 'ar' ? option.name_ar : option.name_en;
 
   return (
     <KeyboardAvoidingView style={[styles.root, { direction: textDirection }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -195,11 +301,17 @@ export default function AuthLayout() {
           ) : null}
 
           {mode === 'register' ? (
-            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyName', language)}</Text><View style={styles.inputRow}><TextInput value={pharmacyName} onChangeText={setPharmacyName} placeholder={t('pharmacyExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View></View>
+            <View style={styles.fieldWrap}>
+              <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyName', language)}</Text>
+              <View style={styles.inputRow}><TextInput value={pharmacyName} onChangeText={setPharmacyName} placeholder={t('pharmacyExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View>
+            </View>
           ) : null}
 
           {mode === 'register' ? (
-            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyAddress', language)}</Text><View style={styles.inputRow}><TextInput value={pharmacyAddress} onChangeText={setPharmacyAddress} placeholder={t('addressExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View></View>
+            <View style={styles.fieldWrap}>
+              <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('pharmacyAddress', language)}</Text>
+              <View style={styles.inputRow}><TextInput value={pharmacyAddress} onChangeText={setPharmacyAddress} placeholder={t('addressExample', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} autoCapitalize="words" /></View>
+            </View>
           ) : null}
 
           <View style={styles.fieldWrap}>
@@ -213,10 +325,49 @@ export default function AuthLayout() {
           </View>
 
           {mode === 'register' ? (
-            <View style={styles.fieldWrap}><Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('confirmPassword', language)}</Text><View style={styles.inputRow}><TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder={t('confirmPassword', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} secureTextEntry={!showPassword} autoCapitalize="none" /></View></View>
+            <View style={styles.fieldWrap}>
+              <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('confirmPassword', language)}</Text>
+              <View style={styles.inputRow}><TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder={t('confirmPassword', language)} style={[styles.input, { textAlign, writingDirection: textDirection }]} secureTextEntry={!showPassword} autoCapitalize="none" /></View>
+            </View>
           ) : (
             <TouchableOpacity style={styles.forgotButton} onPress={() => setForgotVisible(true)}><Text style={styles.forgotText}>{t('forgotPassword', language)}</Text></TouchableOpacity>
           )}
+
+          {mode === 'register' ? (
+            <>
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('governorate', language)}</Text>
+                <TouchableOpacity style={styles.locationSelect} onPress={() => setLocationModal('governorate')}>
+                  <Text style={[styles.locationSelectText, { textAlign, writingDirection: textDirection }]}> 
+                    {selectedGovernorateId ? locationName(governorates.find((item) => item.id === selectedGovernorateId) as LocationOption) : t('selectGovernorate', language)}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color="#718096" />
+                </TouchableOpacity>
+              </View>
+
+              <View style={[styles.fieldWrap, !selectedGovernorateId && styles.locationDisabled]}>
+                <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('cityDistrict', language)}</Text>
+                <TouchableOpacity style={styles.locationSelect} onPress={() => selectedGovernorateId && setLocationModal('city')} disabled={!selectedGovernorateId}>
+                  <Text style={[styles.locationSelectText, { textAlign, writingDirection: textDirection }]}> 
+                    {selectedCityId ? locationName(cities.find((item) => item.id === selectedCityId) as LocationOption) : t('selectCityDistrict', language)}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color="#718096" />
+                </TouchableOpacity>
+              </View>
+
+              <View style={[styles.fieldWrap, !selectedCityId && styles.locationDisabled]}>
+                <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('areaNeighborhood', language)}</Text>
+                <TouchableOpacity style={styles.locationSelect} onPress={() => selectedCityId && setLocationModal('area')} disabled={!selectedCityId}>
+                  <Text style={[styles.locationSelectText, { textAlign, writingDirection: textDirection }]}> 
+                    {selectedAreaId ? locationName(areas.find((item) => item.id === selectedAreaId) as LocationOption) : t('selectAreaNeighborhood', language)}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color="#718096" />
+                </TouchableOpacity>
+              </View>
+
+              {locationsLoading ? <Text style={[styles.locationLoading, { textAlign, writingDirection: textDirection }]}>{t('loadingLocations', language)}</Text> : null}
+            </>
+          ) : null}
 
           {mode === 'register' ? (
             <View style={styles.fieldWrap}>
@@ -266,6 +417,51 @@ export default function AuthLayout() {
           <View style={styles.switchRow}><Text style={[styles.switchText, { writingDirection: textDirection }]}>{mode === 'login' ? t('newPharmacist', language) : t('existingAccount', language)}</Text><TouchableOpacity onPress={switchMode}><Text style={styles.switchLink}>{mode === 'login' ? t('register', language) : t('login', language)}</Text></TouchableOpacity></View>
         </View>
       </ScrollView>
+
+      <Modal visible={locationModal !== null} transparent animationType="fade" onRequestClose={() => setLocationModal(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, styles.locationModalCard]}>
+            <Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}> 
+              {locationModal === 'governorate'
+                ? t('governorate', language)
+                : locationModal === 'city'
+                  ? t('cityDistrict', language)
+                  : t('areaNeighborhood', language)}
+            </Text>
+            <ScrollView style={styles.locationModalList}>
+              {(locationModal === 'governorate' ? governorates : locationModal === 'city' ? cities : areas).map((option) => (
+                <TouchableOpacity
+                  key={option.id}
+                  style={styles.locationOption}
+                  onPress={() => {
+                    if (locationModal === 'governorate') {
+                      setSelectedGovernorateId(option.id);
+                      setSelectedCityId('');
+                      setSelectedAreaId('');
+                      setCities([]);
+                      setAreas([]);
+                    } else if (locationModal === 'city') {
+                      setSelectedCityId(option.id);
+                      setSelectedAreaId('');
+                      setAreas([]);
+                    } else {
+                      setSelectedAreaId(option.id);
+                    }
+                    setLocationModal(null);
+                  }}
+                >
+                  <Text style={[styles.locationOptionText, { textAlign, writingDirection: textDirection }]}>{locationName(option)}</Text>
+                  <Ionicons
+                    name={(locationModal === 'governorate' && selectedGovernorateId === option.id) || (locationModal === 'city' && selectedCityId === option.id) || (locationModal === 'area' && selectedAreaId === option.id) ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={(locationModal === 'governorate' && selectedGovernorateId === option.id) || (locationModal === 'city' && selectedCityId === option.id) || (locationModal === 'area' && selectedAreaId === option.id) ? '#208AEF' : '#94A3B8'}
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={forgotVisible} transparent animationType="fade" onRequestClose={() => setForgotVisible(false)}>
         <View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{t('forgotPassword', language)}</Text><Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{t('passwordResetUnavailable', language)}</Text><TouchableOpacity style={styles.primaryButton} onPress={() => setForgotVisible(false)}><Text style={styles.primaryText}>{t('yes', language)}</Text></TouchableOpacity></View></View>

@@ -14,6 +14,7 @@ export interface User {
   rejectionReason?: string;
   accountDecisions?: AccountDecision[];
   pharmacyImageUrls?: string[];
+  areaId?: string;
 }
 
 export interface AuthAccount {
@@ -36,6 +37,7 @@ export interface RegistrationInput {
   pharmacyName?: string;
   pharmacyAddress?: string;
   pharmacyImages?: PharmacyRegistrationImage[];
+  areaId?: string;
 }
 
 export interface ProfileUpdateInput {
