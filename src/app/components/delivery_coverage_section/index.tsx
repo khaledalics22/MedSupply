@@ -70,49 +70,144 @@ export default function DeliveryCoverageSection({ language, value, onChange }: {
     return () => { active = false; };
   }, [cityId]);
 
-  const normalize = (entries: DeliveryCoverage[]) => {
-    let next = [...entries];
-    if (!governorateId) return next;
-    const governorate = governorates.find((item) => item.id === governorateId);
-    const city = cities.find((item) => item.id === cityId);
-    const area = areas.find((item) => item.id === areaId);
-    if (level === 'governorate') {
-      if (next.some((item) => item.governorateId === governorateId)) return next;
-      next = next.filter((item) => item.governorateId !== governorateId);
-      return [{ governorateId, governorateName: governorate ? name(governorate) : undefined }, ...next];
+  const normalizeCoverage = (entries: DeliveryCoverage[]) => {
+    const governoratesCovered = new Set(
+      entries.filter((item) => item.governorateId && !item.cityId).map((item) => item.governorateId)
+    );
+    const citiesCovered = new Set(
+      entries
+        .filter((item) => item.governorateId && item.cityId && !item.areaId)
+        .map((item) => `${item.governorateId}:${item.cityId}`)
+    );
+
+    const unique = new Map<string, DeliveryCoverage>();
+    for (const item of entries) {
+      if (!item.governorateId) continue;
+
+      if (!item.cityId) {
+        unique.set(`governorate:${item.governorateId}`, item);
+        continue;
+      }
+
+      if (governoratesCovered.has(item.governorateId)) continue;
+
+      if (!item.areaId) {
+        unique.set(`city:${item.governorateId}:${item.cityId}`, item);
+        continue;
+      }
+
+      if (citiesCovered.has(`${item.governorateId}:${item.cityId}`)) continue;
+
+      unique.set(`area:${item.governorateId}:${item.cityId}:${item.areaId}`, item);
     }
-    if (level === 'city') {
-      if (!cityId) return next;
-      if (next.some((item) => item.governorateId === governorateId && !item.cityId)) return next;
-      next = next.filter((item) => !(item.governorateId === governorateId && item.cityId === cityId));
-      next = next.filter((item) => !(item.governorateId === governorateId && item.cityId === cityId));
-      next = next.filter((item) => !(item.governorateId === governorateId && item.cityId === cityId && item.areaId));
-      next = [{ governorateId, cityId, governorateName: governorate ? name(governorate) : undefined, cityName: city ? name(city) : undefined }, ...next];
-      return next;
-    }
-    if (!cityId || !areaId) return next;
-    if (next.some((item) => item.governorateId === governorateId && (!item.cityId || (item.cityId === cityId && !item.areaId)))) return next;
-    if (next.some((item) => item.governorateId === governorateId && item.cityId === cityId && item.areaId === areaId)) return next;
-    return [{ governorateId, cityId, areaId, governorateName: governorate ? name(governorate) : undefined, cityName: city ? name(city) : undefined, areaName: area ? name(area) : undefined }, ...next];
+
+    return [...unique.values()].filter((item) => {
+      if (!item.cityId) return true;
+      if (governoratesCovered.has(item.governorateId)) return false;
+      if (item.areaId && citiesCovered.has(`${item.governorateId}:${item.cityId}`)) return false;
+      return true;
+    });
   };
 
   const addCoverage = () => {
     setError('');
     if (!governorateId || (level !== 'governorate' && !cityId) || (level === 'area' && !areaId)) {
-      setError(level === 'governorate' ? t('selectGovernorate', language) : level === 'city' ? t('selectCityDistrict', language) : t('allLocationFieldsRequired', language));
+      setError(level === 'governorate'
+        ? t('selectGovernorate', language)
+        : level === 'city'
+          ? t('selectCityDistrict', language)
+          : t('allLocationFieldsRequired', language));
       return;
     }
-    const duplicateOrCovered = value.some((item) =>
-      (item.governorateId === governorateId && !item.cityId)
-      || (level === 'city' && item.governorateId === governorateId && item.cityId === cityId)
-      || (level === 'area' && item.governorateId === governorateId && item.cityId === cityId && item.areaId === areaId)
-    );
-    if (duplicateOrCovered) { setError(t('coverageRedundant', language)); return; }
-    let next = normalize(value);
-    if (level === 'governorate') next = [next.find((item) => item.governorateId === governorateId && !item.cityId) ?? { governorateId, governorateName: governorates.find((item) => item.id === governorateId) ? name(governorates.find((item) => item.id === governorateId)!) : undefined }, ...value.filter((item) => item.governorateId !== governorateId)];
-    if (level === 'city') next = [{ governorateId, cityId, governorateName: governorates.find((item) => item.id === governorateId) ? name(governorates.find((item) => item.id === governorateId)!) : undefined, cityName: cities.find((item) => item.id === cityId) ? name(cities.find((item) => item.id === cityId)!) : undefined }, ...value.filter((item) => !(item.governorateId === governorateId && item.cityId === cityId))];
-    if (level === 'area') next = [{ governorateId, cityId, areaId, governorateName: governorates.find((item) => item.id === governorateId) ? name(governorates.find((item) => item.id === governorateId)!) : undefined, cityName: cities.find((item) => item.id === cityId) ? name(cities.find((item) => item.id === cityId)!) : undefined, areaName: areas.find((item) => item.id === areaId) ? name(areas.find((item) => item.id === areaId)!) : undefined }, ...value];
-    onChange(next);
+
+    const governorateOption = governorates.find((item) => item.id === governorateId);
+    const cityOption = cities.find((item) => item.id === cityId);
+    const areaOption = areas.find((item) => item.id === areaId);
+    let next: DeliveryCoverage[];
+
+    if (level === 'governorate') {
+      const exactDuplicate = value.some((item) =>
+        item.governorateId === governorateId && !item.cityId
+      );
+      if (exactDuplicate) {
+        setError(t('coverageRedundant', language));
+        return;
+      }
+      next = [
+        {
+          governorateId,
+          governorateName: governorateOption ? name(governorateOption) : undefined,
+        },
+        ...value.filter((item) => item.governorateId !== governorateId),
+      ];
+    } else if (level === 'city') {
+      const governorateCovered = value.some((item) =>
+        item.governorateId === governorateId && !item.cityId
+      );
+      if (governorateCovered) {
+        setError(t('coverageRedundant', language));
+        return;
+      }
+
+      const exactDuplicate = value.some((item) =>
+        item.governorateId === governorateId
+        && item.cityId === cityId
+        && !item.areaId
+      );
+      if (exactDuplicate) {
+        setError(t('coverageRedundant', language));
+        return;
+      }
+
+      next = [
+        {
+          governorateId,
+          cityId,
+          governorateName: governorateOption ? name(governorateOption) : undefined,
+          cityName: cityOption ? name(cityOption) : undefined,
+        },
+        ...value.filter((item) =>
+          !(item.governorateId === governorateId && item.cityId === cityId)
+        ),
+      ];
+    } else {
+      const governorateCovered = value.some((item) =>
+        item.governorateId === governorateId && !item.cityId
+      );
+      const cityCovered = value.some((item) =>
+        item.governorateId === governorateId
+        && item.cityId === cityId
+        && !item.areaId
+      );
+      if (governorateCovered || cityCovered) {
+        setError(t('coverageRedundant', language));
+        return;
+      }
+
+      const exactDuplicate = value.some((item) =>
+        item.governorateId === governorateId
+        && item.cityId === cityId
+        && item.areaId === areaId
+      );
+      if (exactDuplicate) {
+        setError(t('coverageRedundant', language));
+        return;
+      }
+
+      next = [
+        {
+          governorateId,
+          cityId,
+          areaId,
+          governorateName: governorateOption ? name(governorateOption) : undefined,
+          cityName: cityOption ? name(cityOption) : undefined,
+          areaName: areaOption ? name(areaOption) : undefined,
+        },
+        ...value,
+      ];
+    }
+
+    onChange(normalizeCoverage(next));
   };
 
   const coverageLabel = (item: DeliveryCoverage) => {
