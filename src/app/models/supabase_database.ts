@@ -18,6 +18,56 @@ import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
 
 export class SupabaseProviderDatabase {
+  private eligibilityCache: {
+    userId: string;
+    expiresAt: number;
+    promise: Promise<{ mode: 'admin' | 'unfiltered' | 'filtered'; storeIds: Set<string>; manufacturerIds: Set<string> }>;
+  } | null = null;
+
+  private async getDeliveryEligibility(): Promise<{ mode: 'admin' | 'unfiltered' | 'filtered'; storeIds: Set<string>; manufacturerIds: Set<string> }> {
+    const client = supabase;
+    if (!client) return { mode: 'filtered', storeIds: new Set(), manufacturerIds: new Set() };
+
+    const { data: authData, error: authError } = await client.auth.getUser();
+    const userId = authData?.user?.id;
+    if (authError || !userId) return { mode: 'filtered', storeIds: new Set(), manufacturerIds: new Set() };
+
+    if (this.eligibilityCache?.userId === userId) {
+      const now = Date.now();
+      if (this.eligibilityCache.expiresAt > now) return this.eligibilityCache.promise;
+    }
+
+    const promise = (async () => {
+      const { data: profile, error: profileError } = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (profileError || !profile) return { mode: 'filtered' as const, storeIds: new Set<string>(), manufacturerIds: new Set<string>() };
+      if (profile.role === 'admin') return { mode: 'admin' as const, storeIds: new Set<string>(), manufacturerIds: new Set<string>() };
+      if (profile.role !== 'pharmacist') return { mode: 'filtered' as const, storeIds: new Set<string>(), manufacturerIds: new Set<string>() };
+
+      const { data, error } = await client.rpc('get_eligible_delivery_provider_ids');
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+      const storeIds = new Set<string>();
+      const manufacturerIds = new Set<string>();
+      for (const row of data ?? []) {
+        const provider = row as Record<string, unknown>;
+        const providerId = String(provider.provider_id ?? '').trim();
+        if (!providerId) continue;
+        if (provider.provider_type === 'store') storeIds.add(providerId);
+        if (provider.provider_type === 'manufacturer') manufacturerIds.add(providerId);
+      }
+
+      return { mode: 'filtered' as const, storeIds, manufacturerIds };
+    })();
+
+    this.eligibilityCache = { userId, expiresAt: Date.now() + 1000 * 60 * 5, promise }; // 5 minutes TTL
+    return promise;
+  }
+
   private mapStore(row: Record<string, unknown>): Store {
     return {
       id: String(row.id),
@@ -143,6 +193,8 @@ export class SupabaseProviderDatabase {
   async getProductsByStore(storeId: string): Promise<Product[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
+    const eligibility = await this.getDeliveryEligibility();
+    if (eligibility.mode === 'filtered' && !eligibility.storeIds.has(storeId)) return [];
     const { data, error } = await client.from('provider_products').select('*').eq('store_id', storeId).is('deleted_at', null).order('name');
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return (data ?? []).map((row) => this.mapProduct(row));
@@ -151,6 +203,8 @@ export class SupabaseProviderDatabase {
   async getProductsByManufacturer(manufacturerId: string): Promise<Product[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
+    const eligibility = await this.getDeliveryEligibility();
+    if (eligibility.mode === 'filtered' && !eligibility.manufacturerIds.has(manufacturerId)) return [];
     const { data, error } = await client.from('provider_products').select('*').eq('manufacturer_id', manufacturerId).is('deleted_at', null).order('name');
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return (data ?? []).map((row) => this.mapProduct(row));
@@ -161,7 +215,14 @@ export class SupabaseProviderDatabase {
     if (!client) throw new Error('Supabase is not configured.');
     const { data, error } = await client.from('provider_products').select('*').eq('id', productId).is('deleted_at', null).maybeSingle();
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return data ? this.mapProduct(data) : undefined;
+    if (!data) return undefined;
+
+    const eligibility = await this.getDeliveryEligibility();
+    if (eligibility.mode === 'filtered') {
+      const sellerId = data.store_id ? String(data.store_id) : String(data.manufacturer_id ?? '');
+      if (data.store_id ? !eligibility.storeIds.has(sellerId) : !eligibility.manufacturerIds.has(sellerId)) return undefined;
+    }
+    return this.mapProduct(data);
   }
 
   async addProviderProduct(providerType: ProducerType, providerId: string, input: ProductInput): Promise<Product> {
@@ -245,7 +306,13 @@ export class SupabaseProviderDatabase {
     if (!includeInactive) query = query.eq('status', 'active');
     const { data, error } = await query;
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return (data ?? []).map((row) => this.mapStore(row));
+
+    let rows = data ?? [];
+    if (!includeInactive) {
+      const eligibility = await this.getDeliveryEligibility();
+      if (eligibility.mode === 'filtered') rows = rows.filter((row) => eligibility.storeIds.has(String(row.id)));
+    }
+    return rows.map((row) => this.mapStore(row));
   }
 
   async getStoreById(storeId: string): Promise<Store | undefined> {
@@ -255,7 +322,10 @@ export class SupabaseProviderDatabase {
     const column = uuidPattern.test(storeId) ? 'id' : 'legacy_id';
     const { data, error } = await client.from('stores').select('*').eq(column, storeId).is('deleted_at', null).maybeSingle();
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return data ? this.mapStore(data) : undefined;
+    if (!data) return undefined;
+    const eligibility = await this.getDeliveryEligibility();
+    if (eligibility.mode === 'filtered' && !eligibility.storeIds.has(String(data.id))) return undefined;
+    return this.mapStore(data);
   }
 
   async addStore(input: StoreInput): Promise<Store> {
@@ -303,7 +373,13 @@ export class SupabaseProviderDatabase {
     if (!includeInactive) query = query.eq('status', 'active');
     const { data, error } = await query;
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return (data ?? []).map((row) => this.mapFactory(row));
+
+    let rows = data ?? [];
+    if (!includeInactive) {
+      const eligibility = await this.getDeliveryEligibility();
+      if (eligibility.mode === 'filtered') rows = rows.filter((row) => eligibility.manufacturerIds.has(String(row.id)));
+    }
+    return rows.map((row) => this.mapFactory(row));
   }
 
   async getFactoryById(factoryId: string): Promise<Factory | undefined> {
@@ -311,7 +387,10 @@ export class SupabaseProviderDatabase {
     if (!client) throw new Error('Supabase is not configured.');
     const { data, error } = await client.from('manufacturers').select('*').eq('id', factoryId).is('deleted_at', null).maybeSingle();
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return data ? this.mapFactory(data) : undefined;
+    if (!data) return undefined;
+    const eligibility = await this.getDeliveryEligibility();
+    if (eligibility.mode === 'filtered' && !eligibility.manufacturerIds.has(String(data.id))) return undefined;
+    return this.mapFactory(data);
   }
 
   async addFactory(input: ManufacturerInput): Promise<Factory> {
@@ -398,14 +477,21 @@ export class SupabaseProviderDatabase {
   async getAvailableProducts(): Promise<Product[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const [activeStores, activeManufacturers, productResult] = await Promise.all([
+    const [activeStores, activeManufacturers, eligibility, productResult] = await Promise.all([
       this.getStores(false),
       this.getFactories(false),
+      this.getDeliveryEligibility(),
       client.from('provider_products').select('*').eq('is_available', true).gt('stock_quantity', 0).is('deleted_at', null).order('name'),
     ]);
     if (productResult.error) throw new Error(`${productResult.error.code ?? 'DB_ERROR'}: ${productResult.error.message}`);
+
     const storeIds = new Set(activeStores.map((store) => store.id));
     const manufacturerIds = new Set(activeManufacturers.map((manufacturer) => manufacturer.id));
+    if (eligibility.mode === 'filtered') {
+      for (const id of storeIds) if (!eligibility.storeIds.has(id)) storeIds.delete(id);
+      for (const id of manufacturerIds) if (!eligibility.manufacturerIds.has(id)) manufacturerIds.delete(id);
+    }
+
     return (productResult.data ?? [])
       .filter((row) => row.store_id ? storeIds.has(String(row.store_id)) : manufacturerIds.has(String(row.manufacturer_id)))
       .map((row) => this.mapProduct(row));
@@ -416,11 +502,22 @@ export class SupabaseProviderDatabase {
     if (!specialty) return [];
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
+
     const { data, error } = await client.from('provider_products').select('*').eq('specialty_id', specialty.id).is('deleted_at', null).order('name');
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    const [activeStores, activeManufacturers] = await Promise.all([this.getStores(false), this.getFactories(false)]);
+
+    const [activeStores, activeManufacturers, eligibility] = await Promise.all([
+      this.getStores(false),
+      this.getFactories(false),
+      this.getDeliveryEligibility(),
+    ]);
     const storeIds = new Set(activeStores.map((store) => store.id));
     const manufacturerIds = new Set(activeManufacturers.map((manufacturer) => manufacturer.id));
+    if (eligibility.mode === 'filtered') {
+      for (const id of storeIds) if (!eligibility.storeIds.has(id)) storeIds.delete(id);
+      for (const id of manufacturerIds) if (!eligibility.manufacturerIds.has(id)) manufacturerIds.delete(id);
+    }
+
     return (data ?? [])
       .filter((row) => row.store_id ? storeIds.has(String(row.store_id)) : manufacturerIds.has(String(row.manufacturer_id)))
       .map((row) => this.mapProduct(row));
