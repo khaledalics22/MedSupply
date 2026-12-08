@@ -1,0 +1,17 @@
+{
+    "total_source_products": 27617,
+    "products_ready_for_import": 27609,
+    "products_requiring_manual_review": 4,
+    "unique_active_ingredients": 9299,
+    "products_without_active_ingredients": 2928,
+    "products_without_strength": 14528,
+    "products_without_package_size": 4271,
+    "exact_duplicate_groups": 4,
+    "exact_duplicate_rows_removed": 4,
+    "conflicting_duplicate_groups": 2,
+    "conflicting_duplicate_rows": 4,
+    "duplicate_source_id_rows": 0,
+    "generated_product_uuids": 27609,
+    "generated_ingredient_uuids": 9299,
+    "validation": "passed"
+}
