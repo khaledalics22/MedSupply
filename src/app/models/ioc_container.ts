@@ -95,6 +95,9 @@ class ProviderAwareDatabase extends Database {
   getOrderByIdAsync(orderId: string) { return this.supabaseProviders.getOrderByIdAsync(orderId); }
   getStoreDeliveryCoverageAsync(storeId: string) { return this.supabaseProviders.getStoreDeliveryCoverage(storeId); }
   getManufacturerDeliveryCoverageAsync(manufacturerId: string) { return this.supabaseProviders.getManufacturerDeliveryCoverage(manufacturerId); }
+  getAdminProductOverviewAsync(offset: number, filters: import('./data_types').AdminProductOverviewFilters, pageSize = 25) {
+    return this.supabaseProviders.getAdminProductOverview(offset, filters, pageSize);
+  }
 }
 
 export const iocContainer = IoCContainer.getInstance();

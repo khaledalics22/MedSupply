@@ -13,6 +13,8 @@ import type {
   Order,
   OrderLineSnapshot,
   DeliveryCoverage,
+  AdminProductOverviewFilters,
+  AdminProductOverviewPage,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -661,6 +663,175 @@ export class SupabaseProviderDatabase {
         areaNameEn: area ? String(area.name_en ?? area.name_ar ?? '') : undefined,
       };
     });
+  }
+
+  async getAdminProductOverview(
+    offset: number,
+    filters: AdminProductOverviewFilters,
+    pageSize = 25,
+  ): Promise<AdminProductOverviewPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+
+    const limit = Math.max(1, Math.min(pageSize, 100));
+    const safeOffset = Math.max(0, offset);
+
+    let productQuery = client
+      .from('products')
+      .select('id,name,arabic_name,dosage,package_size,category,barcode,strength', { count: 'exact' });
+
+    const search = filters.search?.trim().replace(/[,()]/g, ' ').trim();
+    if (search) {
+      const escaped = search.replace(/([%_])/g, '\\$1');
+      productQuery = productQuery.or(
+        `name.ilike.%${escaped}%,arabic_name.ilike.%${escaped}%,dosage.ilike.%${escaped}%,barcode.ilike.%${escaped}%,category.ilike.%${escaped}%`,
+      );
+    }
+    if (filters.category && filters.category !== 'all') {
+      productQuery = productQuery.eq('category', filters.category);
+    }
+
+    productQuery = productQuery
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(safeOffset, safeOffset + limit - 1);
+
+    const [productResult, providerResult, categoryResult] = await Promise.all([
+      productQuery,
+      client.from('providers').select('id,provider_type,name,image_url,status,deleted_at'),
+      client.from('products').select('category').not('category', 'is', null).limit(1000),
+    ]);
+
+    if (productResult.error) throw new Error(`${productResult.error.code ?? 'DB_ERROR'}: ${productResult.error.message}`);
+    if (providerResult.error) throw new Error(`${providerResult.error.code ?? 'DB_ERROR'}: ${providerResult.error.message}`);
+    if (categoryResult.error) throw new Error(`${categoryResult.error.code ?? 'DB_ERROR'}: ${categoryResult.error.message}`);
+
+    const providers = providerResult.data ?? [];
+    const catalog = productResult.data ?? [];
+    const categoryNames = new Set<string>();
+    for (const row of categoryResult.data ?? []) {
+      if (row.category) categoryNames.add(String(row.category));
+    }
+
+    const categories: Specialty[] = Array.from(categoryNames).sort((left, right) => left.localeCompare(right)).map((category) => ({
+      id: category,
+      name: category,
+      description: '',
+      image: '',
+      isActive: true,
+    }));
+
+    const storeNames: Record<string, string> = {};
+    const manufacturerNames: Record<string, string> = {};
+    for (const provider of providers) {
+      const id = String(provider.id);
+      if (provider.provider_type === 'store') storeNames[id] = String(provider.name ?? 'Unknown store');
+      if (provider.provider_type === 'manufacturer') manufacturerNames[id] = String(provider.name ?? 'Unknown manufacturer');
+    }
+
+    const productIds = catalog.map((row) => String(row.id));
+    let offerQuery = client
+      .from('product_offers')
+      .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available')
+      .in('product_id', productIds);
+
+    if (filters.providerType && filters.providerType !== 'all') {
+      const providerIds = providers
+        .filter((provider) => provider.provider_type === filters.providerType && provider.deleted_at == null)
+        .map((provider) => String(provider.id));
+      offerQuery = providerIds.length > 0
+        ? offerQuery.in('provider_id', providerIds)
+        : offerQuery.in('provider_id', ['00000000-0000-0000-0000-000000000000']);
+    }
+
+    if (filters.availability === 'active') offerQuery = offerQuery.eq('is_available', true);
+    if (filters.availability === 'inactive') offerQuery = offerQuery.eq('is_available', false);
+
+    if (filters.stock === 'available') {
+      offerQuery = offerQuery.gt('stock_quantity', 0).eq('is_available', true);
+    } else if (filters.stock === 'low_stock') {
+      offerQuery = offerQuery.gt('stock_quantity', 0).lte('stock_quantity', 5).eq('is_available', true);
+    } else if (filters.stock === 'out_of_stock') {
+      offerQuery = offerQuery.lte('stock_quantity', 0);
+    }
+
+    const offerResult = productIds.length > 0
+      ? await offerQuery.order('provider_id', { ascending: true }).order('product_id', { ascending: true })
+      : { data: [], error: null };
+
+    if (offerResult.error) throw new Error(`${offerResult.error.code ?? 'DB_ERROR'}: ${offerResult.error.message}`);
+
+    const offerRows = offerResult.data ?? [];
+    const hasOfferFilters = Boolean(
+      (filters.providerType && filters.providerType !== 'all')
+      || (filters.stock && filters.stock !== 'all')
+      || (filters.availability && filters.availability !== 'all'),
+    );
+
+    const mapped: Product[] = [];
+    for (const catalogProduct of catalog) {
+      const productId = String(catalogProduct.id);
+      const offers = offerRows.filter((offer) => String(offer.product_id) === productId);
+      const category = catalogProduct.category ? String(catalogProduct.category) : 'general';
+
+      if (offers.length === 0) {
+        if (!hasOfferFilters) {
+          mapped.push({
+            id: productId,
+            name: String(catalogProduct.name ?? ''),
+            specialtyId: category,
+            sellerType: ProducerType.Store,
+            sellerId: '',
+            barcode: catalogProduct.barcode ? String(catalogProduct.barcode) : undefined,
+            dosage: catalogProduct.dosage ? String(catalogProduct.dosage) : undefined,
+            packageSize: catalogProduct.package_size ? String(catalogProduct.package_size) : undefined,
+            consumerPrice: 0,
+            discountPercentage: 0,
+            pharmacyPriceAfterDiscount: 0,
+            stockQuantity: 0,
+            isAvailable: false,
+          });
+        }
+        continue;
+      }
+
+      for (const offer of offers) {
+        const providerId = String(offer.provider_id);
+        const provider = providers.find((row) => String(row.id) === providerId);
+        if (!provider) continue;
+        mapped.push({
+          id: productId,
+          name: String(catalogProduct.name ?? ''),
+          specialtyId: category,
+          sellerType: provider.provider_type === 'store' ? ProducerType.Store : ProducerType.Manufacturer,
+          sellerId: providerId,
+          barcode: catalogProduct.barcode ? String(catalogProduct.barcode) : undefined,
+          dosage: catalogProduct.dosage ? String(catalogProduct.dosage) : undefined,
+          packageSize: catalogProduct.package_size ? String(catalogProduct.package_size) : undefined,
+          consumerPrice: Number(offer.consumer_price ?? 0),
+          discountPercentage: Number(offer.discount_percentage ?? 0),
+          pharmacyPriceAfterDiscount: offer.pharmacist_price == null ? 0 : Number(offer.pharmacist_price),
+          stockQuantity: Number(offer.stock_quantity ?? 0),
+          isAvailable: Boolean(offer.is_available),
+        });
+      }
+    }
+
+    if (filters.sortMode === 'priceAsc') mapped.sort((left, right) => left.pharmacyPriceAfterDiscount - right.pharmacyPriceAfterDiscount);
+    if (filters.sortMode === 'priceDesc') mapped.sort((left, right) => right.pharmacyPriceAfterDiscount - left.pharmacyPriceAfterDiscount);
+    if (filters.sortMode === 'discount') mapped.sort((left, right) => right.discountPercentage - left.discountPercentage);
+    if (filters.sortMode === 'stockAsc') mapped.sort((left, right) => left.stockQuantity - right.stockQuantity);
+    if (filters.sortMode === 'stockDesc') mapped.sort((left, right) => right.stockQuantity - left.stockQuantity);
+
+    const total = productResult.count ?? safeOffset + catalog.length;
+    return {
+      products: mapped,
+      categories,
+      storeNames,
+      manufacturerNames,
+      nextOffset: safeOffset + catalog.length,
+      hasMore: safeOffset + catalog.length < total,
+    };
   }
 }
 

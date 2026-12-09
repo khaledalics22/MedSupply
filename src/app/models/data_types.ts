@@ -248,3 +248,21 @@ export type DeliveryCoverage = {
   cityNameEn?: string;
   areaNameEn?: string;
 };
+
+export type AdminProductOverviewFilters = {
+  search?: string;
+  category?: string;
+  providerType?: 'all' | 'store' | 'manufacturer';
+  stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock';
+  availability?: 'all' | 'active' | 'inactive';
+  sortMode?: 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc';
+};
+
+export interface AdminProductOverviewPage {
+  products: Product[];
+  categories: Specialty[];
+  storeNames: Record<string, string>;
+  manufacturerNames: Record<string, string>;
+  nextOffset: number;
+  hasMore: boolean;
+}

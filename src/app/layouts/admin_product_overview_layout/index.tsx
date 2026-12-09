@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import FilterPanel from '../../components/filter_panel';
 import type { Product } from '../../models/data_types';
@@ -31,60 +31,86 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [offset, setOffset] = useState(0);
+  const requestInFlight = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      setLoading(true); setError('');
+    const resetAndLoad = async () => {
+      if (requestInFlight.current) return;
+      requestInFlight.current = true;
+      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true);
       try {
-        const [specialtyItems, storeItems, manufacturerItems] = await Promise.all([database.getSpecialtiesAsync(), database.getStoresAsync(true), database.getFactoriesAsync(true)]);
+        const page = await database.getAdminProductOverviewAsync(0, {
+          search: debouncedQuery,
+          category: categoryId,
+          providerType,
+          stock: stockFilter,
+          availability: availabilityFilter,
+          sortMode,
+        }, 25);
         if (!active) return;
-        setSpecialties(specialtyItems); setStoreNames(Object.fromEntries(storeItems.map((store) => [store.id, store.name]))); setManufacturerNames(Object.fromEntries(manufacturerItems.map((manufacturer) => [manufacturer.id, manufacturer.name])));
-        const [storeProducts, manufacturerProducts] = await Promise.all([Promise.all(storeItems.map((store) => database.getProductsByStoreAsync(store.id))), Promise.all(manufacturerItems.map((manufacturer) => database.getProductsByManufacturerAsync(manufacturer.id)))]);
-        if (!active) return;
-        const combined = [...storeProducts.flat(), ...manufacturerProducts.flat()];
-        setProducts(Array.from(new Map(combined.map((product) => [product.id, product])).values()));
-      } catch {
-        if (active) setError(t('unableLoadProductOverviewFallback', language));
-      } finally { if (active) setLoading(false); }
+        setSpecialties(page.categories);
+        setStoreNames(page.storeNames);
+        setManufacturerNames(page.manufacturerNames);
+        setProducts(page.products);
+        setOffset(page.nextOffset);
+        setHasMore(page.hasMore);
+      } catch (caught) {
+        if (active) setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
+      } finally {
+        requestInFlight.current = false;
+        if (active) setLoading(false);
+      }
     };
-    void load(); return () => { active = false; };
-  }, [database, refreshVersion, language]);
+    void resetAndLoad();
+    return () => { active = false; };
+  }, [database, refreshVersion, language, debouncedQuery, categoryId, providerType, stockFilter, availabilityFilter, sortMode]);
+
+  const loadMore = async () => {
+    if (loading || loadingMore || !hasMore || requestInFlight.current) return;
+    requestInFlight.current = true;
+    setLoadingMore(true); setError('');
+    try {
+      const page = await database.getAdminProductOverviewAsync(offset, {
+        search: debouncedQuery,
+        category: categoryId,
+        providerType,
+        stock: stockFilter,
+        availability: availabilityFilter,
+        sortMode,
+      }, 25);
+      setProducts((current) => {
+        const keys = new Set(current.map((product) => `${product.sellerId}:${product.id}`));
+        return [...current, ...page.products.filter((product) => !keys.has(`${product.sellerId}:${product.id}`))];
+      });
+      setOffset(page.nextOffset);
+      setHasMore(page.hasMore);
+      setSpecialties(page.categories);
+      setStoreNames(page.storeNames);
+      setManufacturerNames(page.manufacturerNames);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
+    } finally {
+      requestInFlight.current = false;
+      setLoadingMore(false);
+    }
+  };
 
   const providerName = (product: Product) => {
     if (product.sellerType === 'store') return storeNames[product.sellerId] ?? t('unknownStore', language);
     return manufacturerNames[product.sellerId] ?? t('unknownManufacturer', language);
   };
 
-  const filteredProducts = useMemo(() => {
-    const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLowerCase();
-    const compactQuery = normalizedQuery.replace(/\s+/g, '').replace(/\s/g, '');
-    let filtered = products.filter((product) => {
-      if (providerType !== 'all' && product.sellerType !== providerType) return false;
-      if (categoryId !== 'all') {
-        const selectedSpecialty = specialties.find((specialty) => specialty.id === categoryId || specialty.legacyId === categoryId);
-        const matchesSpecialty = Boolean(selectedSpecialty && (product.specialtyId === selectedSpecialty.id || (selectedSpecialty.legacyId && product.specialtyId === selectedSpecialty.legacyId))) || product.specialtyId === categoryId;
-        if (!matchesSpecialty) return false;
-      }
-      if (availabilityFilter === 'active' && !product.isAvailable) return false;
-      if (availabilityFilter === 'inactive' && product.isAvailable) return false;
-      const stockStatus = getStockStatus(product.stockQuantity, product.isAvailable);
-      if (stockFilter !== 'all' && stockStatus !== stockFilter) return false;
-      if (normalizedQuery) {
-        const name = product.name.toLowerCase().replace(/\s+/g, ' ').trim();
-        const dosage = (product.dosage ?? '').toLowerCase().replace(/\s+/g, '').trim();
-        if (!name.includes(normalizedQuery) && !dosage.includes(compactQuery)) return false;
-      }
-      return true;
-    });
-    if (sortMode === 'name') filtered = [...filtered].sort((left, right) => left.name.localeCompare(right.name, language));
-    if (sortMode === 'priceAsc') filtered = [...filtered].sort((left, right) => left.pharmacyPriceAfterDiscount - right.pharmacyPriceAfterDiscount);
-    if (sortMode === 'priceDesc') filtered = [...filtered].sort((left, right) => right.pharmacyPriceAfterDiscount - left.pharmacyPriceAfterDiscount);
-    if (sortMode === 'discount') filtered = [...filtered].sort((left, right) => right.discountPercentage - left.discountPercentage);
-    if (sortMode === 'stockAsc') filtered = [...filtered].sort((left, right) => left.stockQuantity - right.stockQuantity);
-    if (sortMode === 'stockDesc') filtered = [...filtered].sort((left, right) => right.stockQuantity - left.stockQuantity);
-    return filtered;
-  }, [query, providerType, categoryId, stockFilter, availabilityFilter, sortMode, products, specialties, language]);
+  const filteredProducts = useMemo(() => products, [products]);
 
   const clearFilters = () => { setQuery(''); setProviderType('all'); setCategoryId('all'); setStockFilter('all'); setAvailabilityFilter('all'); setSortMode('name'); };
   const activeFilterCount = (providerType !== 'all' ? 1 : 0) + (categoryId !== 'all' ? 1 : 0) + (stockFilter !== 'all' ? 1 : 0) + (availabilityFilter !== 'all' ? 1 : 0) + (query.trim() ? 1 : 0) + (sortMode !== 'name' ? 1 : 0);
@@ -111,7 +137,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
 
       <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={clearFilters} onApply={() => setShowFilters(false)}>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'store', 'manufacturer'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, providerType === filter && styles.filterActive]} onPress={() => setProviderType(filter)}><Text style={[styles.filterText, providerType === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{filter === 'all' ? t('allProviders', language) : filter === 'store' ? t('stores', language) : t('manufacturers', language)}</Text></TouchableOpacity>)}</View>
-        <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'available', 'low_stock', 'out_of_stock'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, stockFilter === filter && styles.filterActive]} onPress={() => setStockFilter(filter)}><Text style={[styles.filterText, stockFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{filter === 'all' ? t('allStock', language) : t("filter", language)}</Text></TouchableOpacity>)}</View>
+        <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'available', 'low_stock', 'out_of_stock'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, stockFilter === filter && styles.filterActive]} onPress={() => setStockFilter(filter)}><Text style={[styles.filterText, stockFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{filter === 'all' ? t('allStock', language) : filter === 'available' ? t('available', language) : filter === 'low_stock' ? t('lowStock', language) : t('outOfStock', language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'active', 'inactive'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, availabilityFilter === filter && styles.filterActive]} onPress={() => setAvailabilityFilter(filter)}><Text style={[styles.filterText, availabilityFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{t(filter, language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           <TouchableOpacity style={[styles.sortFilter, sortMode === 'name' && styles.filterActive]} onPress={() => setSortMode('name')}><Text style={[styles.filterText, sortMode === 'name' && styles.filterTextActive]}>{t('sortName', language)}</Text></TouchableOpacity>
@@ -125,9 +151,19 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
       </FilterPanel>
 
       {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearButton} onPress={clearFilters}><Text style={[styles.clearText, { textAlign, writingDirection: textDirection }]}>{t('clearFiltersCount', language, { count: activeFilterCount })}</Text></TouchableOpacity> : null}
-      <FlatList data={filteredProducts} keyExtractor={(product) => product.id} contentContainerStyle={styles.list} ListEmptyComponent={<View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryChangeFilters', language)}</Text></View>} renderItem={({ item }: { item: Product }) => (
-        <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}><View style={styles.icon}><Ionicons name="cube-outline" size={24} color="#208AEF" /></View><View style={styles.info}><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.dosage ?? t('dosageUnspecified', language)} • {getLocalizedCategoryName(item.specialtyId, language, specialties.find((category) => category.id === item.specialtyId || category.legacyId === item.specialtyId)?.name ?? item.specialtyId)}</Text><Text style={[styles.provider, { textAlign, writingDirection: textDirection }]}>{providerName(item)} • {item.sellerType === 'store' ? t('store', language) : t('manufacturer', language)}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {item.stockQuantity} • {t(getStockStatus(item.stockQuantity, item.isAvailable), language)} • {t(item.isAvailable ? 'active' : 'inactive', language)}</Text><View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={styles.consumer}>{item.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.pharmacist}>{item.pharmacyPriceAfterDiscount.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.discount}>-{item.discountPercentage}%</Text></View></View></TouchableOpacity>
-      )} />
+      <FlatList
+        data={filteredProducts}
+        keyExtractor={(product) => `${product.sellerId}:${product.id}`}
+        contentContainerStyle={styles.list}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.35}
+        refreshing={loading && products.length > 0}
+        onRefresh={() => setRefreshVersion((value) => value + 1)}
+        ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 16, alignItems: 'center' }}><ActivityIndicator color="#208AEF" /></View> : undefined}
+        ListEmptyComponent={<View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryChangeFilters', language)}</Text></View>}
+        renderItem={({ item }: { item: Product }) => (
+          <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}><View style={styles.icon}><Ionicons name="cube-outline" size={24} color="#208AEF" /></View><View style={styles.info}><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.dosage ?? t('dosageUnspecified', language)} • {getLocalizedCategoryName(item.specialtyId, language, specialties.find((category) => category.id === item.specialtyId || category.legacyId === item.specialtyId)?.name ?? item.specialtyId)}</Text><Text style={[styles.provider, { textAlign, writingDirection: textDirection }]}>{providerName(item)} • {item.sellerType === 'store' ? t('store', language) : t('manufacturer', language)}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {item.stockQuantity} • {t(getStockStatus(item.stockQuantity, item.isAvailable), language)} • {t(item.isAvailable ? 'active' : 'inactive', language)}</Text><View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={styles.consumer}>{item.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.pharmacist}>{item.pharmacyPriceAfterDiscount.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.discount}>-{item.discountPercentage}%</Text></View></View></TouchableOpacity>
+        )} />
     </View>
   );
 }

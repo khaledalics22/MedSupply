@@ -16,6 +16,8 @@ import {
   type OrderActionResult,
   type Order,
   type DeliveryCoverage,
+  type AdminProductOverviewFilters,
+  type AdminProductOverviewPage,
 } from './data_types';
 
 export abstract class Database {
@@ -88,6 +90,7 @@ export abstract class Database {
 
   abstract getStoreDeliveryCoverageAsync(storeId: string): Promise<DeliveryCoverage[]>;
   abstract getManufacturerDeliveryCoverageAsync(manufacturerId: string): Promise<DeliveryCoverage[]>;
+  abstract getAdminProductOverviewAsync(offset: number, filters: AdminProductOverviewFilters, pageSize?: number): Promise<AdminProductOverviewPage>;
 }
 
 export class MockDatabase extends Database {
@@ -476,6 +479,9 @@ export class MockDatabase extends Database {
   async findProviderProductDuplicateAsync(providerType: ProducerType, providerId: string, name: string, dosage: string, excludeProductId?: string): Promise<Product | undefined> { return this.findProviderProductDuplicate(providerType, providerId, name, dosage, excludeProductId); }
   async getStoreDeliveryCoverageAsync(_storeId: string): Promise<DeliveryCoverage[]> { return []; }
   async getManufacturerDeliveryCoverageAsync(_manufacturerId: string): Promise<DeliveryCoverage[]> { return []; }
+  async getAdminProductOverviewAsync(_offset: number, _filters: AdminProductOverviewFilters, _pageSize = 25): Promise<AdminProductOverviewPage> {
+    return { products: [], categories: [], storeNames: {}, manufacturerNames: {}, nextOffset: 0, hasMore: false };
+  }
 
   // Async order methods
   async createOrderAsync(items: OrderCreationItem[]): Promise<OrderCreationResult> {
