@@ -1,0 +1,32 @@
+import { StyleSheet } from 'react-native';
+import { APP_BACKGROUND, APP_HEADER_BACKGROUND } from '../../styles/theme';
+
+export default StyleSheet.create({
+  container: { flex: 1, backgroundColor: APP_BACKGROUND },
+  header: { height: 72, backgroundColor: APP_HEADER_BACKGROUND, paddingHorizontal: 16, alignItems: 'center' },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, color: '#102A43', fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  addButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
+  searchRow: { marginHorizontal: 16, marginVertical: 12, alignItems: 'center', gap: 8 },
+  searchContainer: { flex: 1, height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#D9E3EF', backgroundColor: '#FFFFFF', alignItems: 'center', paddingHorizontal: 12 },
+  searchInput: { flex: 1, height: '100%', color: '#102A43', paddingHorizontal: 8 },
+  filterButton: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#EEF6FF', alignItems: 'center', justifyContent: 'center' },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingHorizontal: 16, marginBottom: 8 },
+  filter: { borderRadius: 10, borderWidth: 1, borderColor: '#D9E3EF', backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 7 },
+  filterActive: { borderColor: '#208AEF', backgroundColor: '#EEF6FF' },
+  filterText: { color: '#64748B', fontSize: 12, fontWeight: '800' },
+  filterTextActive: { color: '#208AEF' },
+  list: { paddingHorizontal: 16, paddingBottom: 24 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E5EDF7', padding: 12, marginBottom: 9, alignItems: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#EEF6FF', alignItems: 'center', justifyContent: 'center' },
+  info: { flex: 1, marginHorizontal: 10 },
+  name: { color: '#102A43', fontSize: 16, fontWeight: '900' },
+  meta: { color: '#718096', fontSize: 12, marginTop: 3 },
+  status: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5 },
+  statusActive: { backgroundColor: '#DCFCE7' }, statusInactive: { backgroundColor: '#F1F5F9' },
+  statusText: { fontSize: 11, fontWeight: '900' }, statusTextActive: { color: '#16794A' }, statusTextInactive: { color: '#64748B' },
+  editButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#EEF6FF', alignItems: 'center', justifyContent: 'center', marginLeft: 6 },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  emptyTitle: { color: '#102A43', fontSize: 18, fontWeight: '900', marginTop: 10 }, emptyText: { color: '#718096', textAlign: 'center', marginTop: 16 },
+  retryButton: { marginTop: 12, borderRadius: 10, backgroundColor: '#EAF4FF', paddingHorizontal: 14, paddingVertical: 8 }, retryText: { color: '#208AEF', fontWeight: '900' },
+});
