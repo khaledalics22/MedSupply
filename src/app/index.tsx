@@ -355,6 +355,7 @@ function AdminApp() {
   const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'inactive'>('all');
   const [storeListRefresh, setStoreListRefresh] = useState(0);
   const [manufacturerListRefresh, setManufacturerListRefresh] = useState(0);
+  const [providerDetailsOrigin, setProviderDetailsOrigin] = useState<'provider-management' | 'offers'>('provider-management');
 
   const openStoreForm = (storeId?: string) => { setEditingStoreId(storeId); setScreen('store-form'); };
   const openManufacturerForm = (factoryId?: string) => { setEditingFactoryId(factoryId); setScreen('manufacturer-form'); };
@@ -365,7 +366,7 @@ function AdminApp() {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'dashboard') return true;
       if (screen === 'provider-management') { setScreen('dashboard'); return true; }
-      if (screen === 'provider-details') { setScreen('provider-management'); return true; }
+      if (screen === 'provider-details') { setScreen(providerDetailsOrigin === 'offers' ? 'admin-offers' : 'provider-management'); return true; }
       if (screen === 'provider-form') { setScreen(editingProviderId ? 'provider-details' : 'provider-management'); return true; }
       if (screen === 'provider-product-form') { setScreen(selectedProviderId ? 'provider-details' : 'provider-management'); return true; }
       if (screen === 'admin-orders') { setScreen('dashboard'); return true; }
@@ -406,7 +407,7 @@ function AdminApp() {
       onBack={() => setScreen('dashboard')}
       onAdd={() => { setEditingProviderId(undefined); setScreen('provider-form'); }}
       onEdit={(providerId) => { setEditingProviderId(providerId); setSelectedProviderId(providerId); setScreen('provider-form'); }}
-      onSelected={(providerId) => { setSelectedProviderId(providerId); setScreen('provider-details'); }}
+      onSelected={(providerId) => { setProviderDetailsOrigin('provider-management'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
     />;
   }
   if (screen === 'provider-form') {
@@ -419,7 +420,7 @@ function AdminApp() {
   if (screen === 'provider-details' && selectedProviderId) {
     return <ProviderDetailsLayout
       providerId={selectedProviderId}
-      onBack={() => setScreen('provider-management')}
+      onBack={() => setScreen(providerDetailsOrigin === 'offers' ? 'admin-offers' : 'provider-management')}
       onEdit={(providerId) => { setEditingProviderId(providerId); setScreen('provider-form'); }}
     />;
   }
@@ -429,6 +430,13 @@ function AdminApp() {
   }
   if (screen === 'admin-order-detail' && selectedOrderId) {
     return <AdminOrderDetailLayout orderId={selectedOrderId} onBack={() => setScreen('admin-orders')} />;
+  }
+
+  if (screen === 'admin-offers') {
+    return <AdminOffersManagementLayout
+      onBack={() => setScreen('dashboard')}
+      onProviderSelected={(providerId) => { setProviderDetailsOrigin('offers'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
+    />;
   }
 
   if (screen === 'product-overview') {

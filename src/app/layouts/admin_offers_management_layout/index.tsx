@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { FlatList, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
@@ -25,12 +25,17 @@ function relationRow(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown> | undefined;
 }
 
-export default function AdminOffersManagementLayout({ onBack }: { onBack: () => void }) {
+export default function AdminOffersManagementLayout({ onBack, onProviderSelected }: { onBack: () => void; onProviderSelected: (providerId: string) => void }) {
   const { language } = useAppState();
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [requestInFlight, setRequestInFlight] = useState(false);
+  const PAGE_SIZE = 25;
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -38,19 +43,23 @@ export default function AdminOffersManagementLayout({ onBack }: { onBack: () => 
   useEffect(() => {
     let active = true;
     const loadOffers = async () => {
-      setLoading(true);
+      if (requestInFlight) return;
+      setRequestInFlight(true);
+      if (offset === 0) setLoading(true); else setLoadingMore(true);
       setError(false);
       try {
         if (!supabase) throw new Error('Supabase is not configured.');
         const { data, error: queryError } = await supabase
           .from('product_offers')
-          .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,providers(id,name,provider_type),products(id,name,arabic_name,dosage)')
+          .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,updated_at,providers(id,name,provider_type),products(id,name,arabic_name,dosage)')
           .order('updated_at', { ascending: false })
-          .limit(500);
+          .order('provider_id', { ascending: true })
+          .order('product_id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
         if (queryError) throw queryError;
         if (!active) return;
 
-        setOffers((data ?? []).map((row) => {
+        const mapped = (data ?? []).map((row) => {
           const provider = relationRow(row.providers);
           const product = relationRow(row.products);
           return {
@@ -67,16 +76,34 @@ export default function AdminOffersManagementLayout({ onBack }: { onBack: () => 
             stockQuantity: Number(row.stock_quantity ?? 0),
             isAvailable: Boolean(row.is_available),
           };
-        }));
+        });
+
+        setOffers((current) => offset === 0 ? mapped : [...current, ...mapped]);
+        setHasMore(mapped.length === PAGE_SIZE);
       } catch {
         if (active) setError(true);
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setLoadingMore(false);
+          setRequestInFlight(false);
+        }
       }
     };
     void loadOffers();
     return () => { active = false; };
-  }, [refreshVersion, isArabic]);
+  }, [refreshVersion, isArabic, offset]);
+
+  const loadMore = () => {
+    if (loading || loadingMore || requestInFlight || !hasMore) return;
+    setOffset((current) => current + PAGE_SIZE);
+  };
+
+  const refresh = () => {
+    setOffset(0);
+    setHasMore(true);
+    setRefreshVersion((value) => value + 1);
+  };
 
   return (
     <View style={[styles.container, { direction: textDirection }]}> 
@@ -92,7 +119,7 @@ export default function AdminOffersManagementLayout({ onBack }: { onBack: () => 
         <View style={styles.emptyState}>
           <Ionicons name="alert-circle-outline" size={38} color="#BE123C" />
           <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'تعذر تحميل العروض.' : 'Unable to load offers.'}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.retryButton} onPress={refresh}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity>
         </View>
       ) : (
         <FlatList
@@ -100,15 +127,17 @@ export default function AdminOffersManagementLayout({ onBack }: { onBack: () => 
           keyExtractor={(item) => `${item.providerId}:${item.productId}`}
           contentContainerStyle={styles.list}
           refreshing={loading}
-          onRefresh={() => setRefreshVersion((value) => value + 1)}
+          onRefresh={refresh}
           ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'لا توجد عروض.' : 'No offers found.'}</Text></View>}
           renderItem={({ item }) => (
             <View style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
               <View style={styles.icon}><Ionicons name="pricetag-outline" size={22} color="#208AEF" /></View>
               <View style={styles.info}>
                 <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.productName}</Text>
-                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('providerLabel', language)}: {item.providerName}</Text>
-                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.providerType === 'store' ? t('store', language) : item.providerType === 'manufacturer' ? t('manufacturer', language) : item.providerType}</Text>
+                <TouchableOpacity onPress={() => onProviderSelected(item.providerId)} activeOpacity={0.7}>
+                  <Text style={[styles.providerName, { textAlign, writingDirection: textDirection }]}>{t('providerLabel', language)}: {item.providerName}</Text>
+                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.providerType === 'store' ? t('store', language) : item.providerType === 'manufacturer' ? t('manufacturer', language) : item.providerType}</Text>
+                </TouchableOpacity>
                 <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {item.stockQuantity} • {t(item.isAvailable ? 'active' : 'inactive', language)}</Text>
                 <View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
                   <Text style={styles.consumer}>{item.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
@@ -118,6 +147,9 @@ export default function AdminOffersManagementLayout({ onBack }: { onBack: () => 
               </View>
             </View>
           )}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.1}
+          ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color="#208AEF" style={{ marginVertical: 10 }} /> : undefined}
         />
       )}
     </View>

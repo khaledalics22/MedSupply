@@ -22,4 +22,5 @@ export default StyleSheet.create({
   emptyText: { color: '#718096', marginTop: 8 },
   retryButton: { marginTop: 12, borderRadius: 10, backgroundColor: '#EAF4FF', paddingHorizontal: 14, paddingVertical: 8 },
   retryText: { color: '#208AEF', fontWeight: '900' },
+  providerName: { color: '#208AEF', fontSize: 12, marginTop: 4, fontWeight: '800' },
 });
