@@ -45,6 +45,7 @@ import PharmacistManagementLayout from './layouts/pharmacist_management_layout';
 import PharmacistDetailLayout from './layouts/pharmacist_detail_layout';
 import FavoritesLayout from './layouts/favorites_layout';
 import { t, type LanguageCode } from './i18n';
+import AdminOffersManagementLayout from './layouts/admin_offers_management_layout';
 
 function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
@@ -335,7 +336,7 @@ function RoleBasedApp() {
 
 function AdminApp() {
   const { language } = useAppState();
-  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
   const [selectedFactoryId, setSelectedFactoryId] = useState<string | null>(null);
@@ -370,6 +371,7 @@ function AdminApp() {
       if (screen === 'provider-product-form') { setScreen(providerType === 'store' ? 'store-detail' : 'manufacturer-detail'); return true; }
       if (screen === 'admin-orders') { setScreen('dashboard'); return true; }
       if (screen === 'admin-order-detail') { setScreen('admin-orders'); return true; }
+      if (screen === 'admin-offers') { setScreen('dashboard'); return true; }
       if (screen === 'product-overview') { setScreen('dashboard'); return true; }
       if (screen === 'pharmacist-list') { setScreen('dashboard'); return true; }
       if (screen === 'pharmacist-detail') { setScreen('pharmacist-list'); return true; }
@@ -460,15 +462,13 @@ function AdminApp() {
   }
 
   return <AdminLayout
-    onStoreManagement={() => setScreen('store-list')}
-    onAddStore={() => openStoreForm()}
-    onManufacturerManagement={() => setScreen('manufacturer-list')}
-    onAddManufacturer={() => openManufacturerForm()}
     onManageOrders={(status) => { setAdminOrdersInitialStatus(status ?? 'all'); setScreen('admin-orders'); }}
-    onProductOverview={() => { setProductOverviewStockFilter('all'); setScreen('product-overview'); }}
-    onLowStockOverview={() => { setProductOverviewStockFilter('low_stock'); setScreen('product-overview'); }}
     onPharmacists={(status) => { setPharmacistInitialStatus(status ?? 'all'); setScreen('pharmacist-list'); }}
     onProfile={() => setScreen('admin-profile')}
-  />;
+    onProviderManagement={() => setScreen('store-list')}
+    onProductListings={() => { setProductOverviewStockFilter('all'); setScreen('product-overview'); }}
+    onOffers={() => setScreen('admin-offers')}
+    onOrderSelected={(orderId) => { setSelectedOrderId(orderId); setScreen('admin-order-detail'); }}
+    />;
 }
 
