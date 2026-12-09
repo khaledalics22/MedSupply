@@ -351,14 +351,19 @@ function AdminApp() {
   const [providerId, setProviderId] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [productOverviewStockFilter, setProductOverviewStockFilter] = useState<'all' | 'available' | 'low_stock' | 'out_of_stock'>('all');
-  const [adminOrdersInitialStatus, setAdminOrdersInitialStatus] = useState<'all' | 'pending' | 'confirmed' | 'rejected' | 'completed' | 'cancelled'>('all');
-  const [selectedPharmacistId, setSelectedPharmacistId] = useState<string | null>(null);
-  const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'inactive'>('all');
-  const [storeListRefresh, setStoreListRefresh] = useState(0);
-  const [manufacturerListRefresh, setManufacturerListRefresh] = useState(0);
+  const now = new Date();
+  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const currentMonthEndDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(currentMonthEnd).padStart(2, '0')}`;
+  const [adminOrdersStatusFilters, setAdminOrdersStatusFilters] = useState<Array<'pending' | 'confirmed' | 'rejected' | 'completed' | 'cancelled'>>([]);
+  const [adminOrdersStartDate, setAdminOrdersStartDate] = useState(currentMonthStart);
+  const [adminOrdersEndDate, setAdminOrdersEndDate] = useState(currentMonthEndDate);
   const [providerDetailsOrigin, setProviderDetailsOrigin] = useState<'provider-management' | 'offers'>('provider-management');
   const [offerFormOrigin, setOfferFormOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
   const [offerFormProviderId, setOfferFormProviderId] = useState<string | undefined>(undefined);
+  const [manufacturerListRefresh, setManufacturerListRefresh] = useState(0);
+  const [selectedPharmacistId, setSelectedPharmacistId] = useState<string | null>(null);
+  const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'inactive'>('all');
 
   const openStoreForm = (storeId?: string) => { setEditingStoreId(storeId); setScreen('store-form'); };
   const openManufacturerForm = (factoryId?: string) => { setEditingFactoryId(factoryId); setScreen('manufacturer-form'); };
@@ -438,7 +443,14 @@ function AdminApp() {
   }
 
   if (screen === 'admin-orders') {
-    return <AdminOrdersLayout initialStatus={adminOrdersInitialStatus} onBack={() => setScreen('dashboard')} onOrderSelected={(orderId) => { setSelectedOrderId(orderId); setScreen('admin-order-detail'); }} />;
+    return <AdminOrdersLayout
+      initialStatuses={adminOrdersStatusFilters}
+      initialStartDate={adminOrdersStartDate}
+      initialEndDate={adminOrdersEndDate}
+      onFiltersChange={(statuses, startDate, endDate) => { setAdminOrdersStatusFilters(statuses); setAdminOrdersStartDate(startDate); setAdminOrdersEndDate(endDate); }}
+      onBack={() => setScreen('dashboard')}
+      onOrderSelected={(orderId) => { setSelectedOrderId(orderId); setScreen('admin-order-detail'); }}
+    />;
   }
   if (screen === 'admin-order-detail' && selectedOrderId) {
     return <AdminOrderDetailLayout orderId={selectedOrderId} onBack={() => setScreen('admin-orders')} />;
@@ -479,7 +491,12 @@ function AdminApp() {
   }
 
   return <AdminLayout
-    onManageOrders={(status) => { setAdminOrdersInitialStatus(status ?? 'all'); setScreen('admin-orders'); }}
+    onManageOrders={(status) => {
+      setAdminOrdersStatusFilters(status === 'pending' ? ['pending'] : []);
+      setAdminOrdersStartDate(currentMonthStart);
+      setAdminOrdersEndDate(currentMonthEndDate);
+      setScreen('admin-orders');
+    }}
     onPharmacists={(status) => { setPharmacistInitialStatus(status ?? 'all'); setScreen('pharmacist-list'); }}
     onProfile={() => setScreen('admin-profile')}
     onProviderManagement={() => setScreen('provider-management')}

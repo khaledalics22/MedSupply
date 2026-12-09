@@ -1,35 +1,396 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-import type { Order, OrderStatus } from '../../models/data_types';
-import { iocContainer } from '../../models/ioc_container';
+import type { OrderStatus } from '../../models/data_types';
+import { supabase } from '../../../lib/supabase';
 import FilterPanel from '../../components/filter_panel';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
 
-export default function AdminOrdersLayout({ onBack, onOrderSelected, initialStatus }: { onBack: () => void; onOrderSelected: (orderId: string) => void; initialStatus?: 'all' | OrderStatus }) {
-  const { language } = useAppState(); const isArabic = language === 'ar'; const textDirection = isArabic ? 'rtl' : 'ltr'; const textAlign = isArabic ? 'right' : 'left';
-  const [orders, setOrders] = useState<Order[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [refreshVersion, setRefreshVersion] = useState(0); const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>(initialStatus ?? 'all'); const [query, setQuery] = useState(''); const [showFilters, setShowFilters] = useState(false);
+type ProviderOrderGroup = {
+  key: string;
+  name: string;
+  type: 'store' | 'manufacturer';
+  minimum: number;
+  subtotalBefore: number;
+  subtotalAfter: number;
+  quantity: number;
+  lines: Array<{ productId: string; productName: string; quantity: number; consumerPrice: number; pharmacistPrice: number; discountPercentage: number; lineTotal: number }>;
+};
 
-  useEffect(() => { let active = true; setLoading(true); setError(''); iocContainer.getDatabase().getAllOrdersAsync().then((items) => { if (active) setOrders(items); }).catch(() => { if (active) setError(t('unableLoadOrdersFallback', language)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [refreshVersion, language]);
-  const filtered = useMemo(() => { const normalized = query.trim().toLowerCase(); return orders.filter((order) => statusFilter === 'all' || order.status === statusFilter).filter((order) => !normalized || order.id.toLowerCase().includes(normalized) || (order.customerName ?? '').toLowerCase().includes(normalized)); }, [orders, statusFilter, query]);
+type AdminOrderRow = {
+  id: string;
+  customerName: string;
+  status: OrderStatus;
+  createdAt: string;
+  totalItems: number;
+  totalPrice: number;
+  subtotalAmount: number;
+  groups: ProviderOrderGroup[];
+};
 
-  return <View style={[styles.container, { direction: textDirection }]}>
-    <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderManagement', language)}</Text><View style={styles.headerSpace} /></View>
-    <View style={styles.searchRow}>
-      <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-        <Ionicons name="search" size={20} color="#718096" />
-        <TextInput value={query} onChangeText={setQuery} placeholder={t('searchOrderOrPharmacist', language)} placeholderTextColor="#94A3B8" style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
-      </View>
-      <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
-    </View>
-    <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => { setStatusFilter('all'); setQuery(''); }} onApply={() => setShowFilters(false)}><View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'pending', 'confirmed', 'rejected', 'completed', 'cancelled'] as const).map((status) => { const count = status === 'all' ? orders.length : orders.filter((order) => order.status === status).length; return <TouchableOpacity key={status} style={[styles.filter, statusFilter === status && styles.filterActive]} onPress={() => setStatusFilter((current) => current === status ? 'all' : status)}><Text style={[styles.filterText, statusFilter === status && styles.filterTextActive, { writingDirection: textDirection }]}>{status === 'all' ? t('allOrders', language) : t(status, language)} ({count})</Text></TouchableOpacity>; })}</View></FilterPanel>
-    {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingOrders', language)}</Text> : error ? <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOrders', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.filter} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={[styles.filterText, { textAlign, writingDirection: textDirection }]}>{t('retry', language)}</Text></TouchableOpacity></View> : null}
-    {!loading && !error ? <FlatList data={filtered} keyExtractor={(order) => order.id} contentContainerStyle={styles.list} ListEmptyComponent={<View style={styles.empty}><Ionicons name="receipt-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noOrdersFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryOrderFilter', language)}</Text></View>} renderItem={({ item }: { item: Order }) => <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}><View style={[styles.cardHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{item.id}</Text><StatusBadge status={item.status} language={language} /></View><Text style={[styles.customer, { textAlign, writingDirection: textDirection }]}>{item.customerName ?? t('pharmacistFallback', language)}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{formatDate(item.createdAt, language)}</Text><View style={[styles.cardFooter, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.totalItems} {t('itemCount', language)}</Text><Text style={[styles.total, { textAlign, writingDirection: textDirection }]}>{item.totalPrice.toFixed(2)} {t('currencyEGP', language)}</Text></View></TouchableOpacity>} /> : null}
-  </View>;
+function currentMonthRange() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const mm = String(month + 1).padStart(2, '0');
+  return {
+    start: `${year}-${mm}-01`,
+    end: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+  };
 }
 
-function StatusBadge({ status, language }: { status: OrderStatus; language: 'en' | 'ar' }) { return <View style={[styles.status, styles[`status_${status}`] as any]}><Text style={[styles.statusText, styles[`statusText_${status}`] as any]}>{t(status, language)}</Text></View>; }
-function formatDate(date: string, language: 'en' | 'ar') { const parsed = new Date(date); return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString(language === 'ar' ? 'ar' : 'en'); }
+function isValidDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export default function AdminOrdersLayout({
+  onBack,
+  onOrderSelected,
+  initialStatus,
+  initialStatuses,
+  initialStartDate,
+  initialEndDate,
+  onFiltersChange,
+}: {
+  onBack: () => void;
+  onOrderSelected: (orderId: string) => void;
+  initialStatus?: 'all' | OrderStatus;
+  initialStatuses?: OrderStatus[];
+  initialStartDate?: string;
+  initialEndDate?: string;
+  onFiltersChange?: (statuses: OrderStatus[], startDate: string, endDate: string) => void;
+}) {
+  const { language } = useAppState();
+  const isArabic = language === 'ar';
+  const textDirection = isArabic ? 'rtl' : 'ltr';
+  const textAlign = isArabic ? 'right' : 'left';
+  const defaultRange = currentMonthRange();
+  const [orders, setOrders] = useState<AdminOrderRow[]>([]);
+  const [statusFilters, setStatusFilters] = useState<OrderStatus[]>(
+    initialStatuses ?? (initialStatus && initialStatus !== 'all' ? [initialStatus] : []),
+  );
+  const [startDate, setStartDate] = useState(initialStartDate ?? defaultRange.start);
+  const [endDate, setEndDate] = useState(initialEndDate ?? defaultRange.end);
+  const [dateError, setDateError] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const inFlightRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const PAGE_SIZE = 25;
+
+  const notifyFilterChange = (statuses: OrderStatus[], nextStart: string, nextEnd: string) => {
+    onFiltersChange?.(statuses, nextStart, nextEnd);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!isValidDate(startDate) || !isValidDate(endDate)) {
+        setDateError(isArabic ? 'يرجى إدخال نطاق تاريخ صالح.' : 'Please enter a valid date range.');
+        setLoading(false);
+        setLoadingMore(false);
+        setOrders([]);
+        return;
+      }
+      if (startDate > endDate) {
+        setDateError(isArabic ? 'يجب ألا يتجاوز تاريخ البداية تاريخ النهاية.' : 'Start date cannot be after end date.');
+        setLoading(false);
+        setLoadingMore(false);
+        setOrders([]);
+        return;
+      }
+      setDateError('');
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const requestId = ++requestIdRef.current;
+      if (offset === 0) setLoading(true); else setLoadingMore(true);
+      setError('');
+      let queryStage = 'orders';
+      try {
+        if (!supabase) throw new Error('Supabase is not configured.');
+        let request = supabase
+          .from('orders')
+          .select('id,pharmacist_id,status,subtotal,total,created_at,profiles:pharmacist_id(full_name, pharmacy_name, email, phone)')
+          .gte('created_at', `${startDate}T00:00:00.000Z`)
+          .lte('created_at', `${endDate}T23:59:59.999Z`)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (statusFilters.length > 0) request = request.in('status', statusFilters);
+
+        const { data, error: queryError } = await request;
+        if (queryError) throw queryError;
+        if (!active || requestId !== requestIdRef.current) return;
+
+        const rows = data ?? [];
+        if (rows.length === 0) {
+          setOrders((current) => offset === 0 ? [] : current);
+          setHasMore(false);
+          setError('');
+          return;
+        }
+
+        const orderIds = rows.map((row) => String(row.id));
+        queryStage = 'order_items';
+        const { data: itemRows, error: itemsError } = await supabase
+          .from('order_items')
+          .select('order_id,provider_id,product_id,quantity,product_name_snapshot,provider_name_snapshot,consumer_price_snapshot,discount_percentage_snapshot,pharmacist_price_snapshot,line_total')
+          .in('order_id', orderIds);
+        if (itemsError) throw itemsError;
+
+        queryStage = 'providers';
+        const providerIds = Array.from(new Set((itemRows ?? []).map((item) => String(item.provider_id)).filter(Boolean)));
+        let providerRows: Array<Record<string, unknown>> = [];
+        if (providerIds.length > 0) {
+          const { data: providerData, error: providersError } = await supabase
+            .from('providers')
+            .select('id,name,provider_type')
+            .in('id', providerIds);
+          if (providersError) throw providersError;
+          providerRows = providerData ?? [];
+        }
+
+        if (!active || requestId !== requestIdRef.current) return;
+
+        const providerMap = new Map(providerRows.map((provider) => [
+          String(provider.id),
+          {
+            name: String(provider.name ?? 'Unknown provider'),
+            type: String(provider.provider_type) === 'manufacturer' ? 'manufacturer' as const : 'store' as const,
+          },
+        ]));
+
+        const mapped = rows.map((row) => {
+          const profileData = row.profiles as unknown;
+          const profile = Array.isArray(profileData) ? profileData[0] as Record<string, unknown> | undefined : profileData as Record<string, unknown> | undefined;
+          const rowsForOrder = (itemRows ?? []).filter((item) => String(item.order_id) === String(row.id));
+          const providerGroups = new Map<string, ProviderOrderGroup>();
+
+          for (const item of rowsForOrder) {
+            const providerId = String(item.provider_id);
+            const provider = providerMap.get(providerId);
+            const providerName = provider?.name ?? String(item.provider_name_snapshot ?? 'Unknown provider');
+            const providerType = provider?.type ?? 'store';
+            const key = `${providerType}-${providerId}`;
+            const quantity = Number(item.quantity ?? 0);
+            const consumerPrice = Number(item.consumer_price_snapshot ?? 0);
+            const pharmacistPrice = Number(item.pharmacist_price_snapshot ?? 0);
+            const lineTotal = Number(item.line_total ?? pharmacistPrice * quantity);
+            const line = {
+              productId: String(item.product_id ?? ''),
+              productName: String(item.product_name_snapshot ?? ''),
+              quantity,
+              consumerPrice,
+              pharmacistPrice,
+              discountPercentage: Number(item.discount_percentage_snapshot ?? 0),
+              lineTotal,
+            };
+
+            const existing = providerGroups.get(key);
+            if (existing) {
+              existing.lines.push(line);
+              existing.quantity += quantity;
+              existing.subtotalBefore += consumerPrice * quantity;
+              existing.subtotalAfter += lineTotal;
+            } else {
+              providerGroups.set(key, {
+                key,
+                name: providerName,
+                type: providerType,
+                minimum: 0,
+                subtotalBefore: consumerPrice * quantity,
+                subtotalAfter: lineTotal,
+                quantity,
+                lines: [line],
+              });
+            }
+          }
+
+          const groups = Array.from(providerGroups.values());
+          return {
+            id: String(row.id),
+            customerName: profile?.full_name ? String(profile.full_name) : (isArabic ? 'صيدلي' : 'Pharmacist'),
+            status: String(row.status) as OrderStatus,
+            createdAt: String(row.created_at ?? ''),
+            totalItems: groups.reduce((sum, group) => sum + group.quantity, 0),
+            totalPrice: Number(row.total ?? 0),
+            subtotalAmount: Number(row.subtotal ?? 0),
+            groups,
+          };
+        });
+
+        setOrders((current) => offset === 0 ? mapped : [...current, ...mapped]);
+        setHasMore(mapped.length === PAGE_SIZE);
+      } catch (caught) {
+        const dbError = caught as { message?: string; code?: string; details?: string; hint?: string };
+        console.error('[AdminOrdersLayout] Supabase query failed', {
+          stage: queryStage,
+          message: dbError?.message,
+          code: dbError?.code,
+          details: dbError?.details,
+          hint: dbError?.hint,
+        });
+        if (active && requestId === requestIdRef.current) {
+          setError(isArabic ? 'تعذر تحميل الطلبات.' : 'Unable to load orders.');
+        }
+      } finally {
+        if (active && requestId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          inFlightRef.current = false;
+        }
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [statusFilters, startDate, endDate, offset, refreshVersion, isArabic]);
+
+  const loadMore = () => {
+    if (loading || loadingMore || inFlightRef.current || !hasMore || dateError) return;
+    setOffset((current) => current + PAGE_SIZE);
+  };
+
+  const refresh = () => {
+    setOffset(0);
+    setHasMore(true);
+    setRefreshVersion((value) => value + 1);
+  };
+
+  const toggleStatus = (status: OrderStatus) => {
+    setStatusFilters((current) => {
+      const next = current.includes(status) ? current.filter((value) => value !== status) : [...current, status];
+      setOffset(0);
+      notifyFilterChange(next, startDate, endDate);
+      return next;
+    });
+  };
+
+  const clearFilters = () => {
+    setStatusFilters([]);
+    setOffset(0);
+    notifyFilterChange([], startDate, endDate);
+  };
+
+  const updateStartDate = (value: string) => {
+    setStartDate(value);
+    setOffset(0);
+    notifyFilterChange(statusFilters, value, endDate);
+  };
+
+  const updateEndDate = (value: string) => {
+    setEndDate(value);
+    setOffset(0);
+    notifyFilterChange(statusFilters, startDate, value);
+  };
+
+  return (
+    <View style={[styles.container, { direction: textDirection }]}> 
+      <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+        <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
+        <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderManagement', language)}</Text>
+        <View style={styles.headerSpace} />
+      </View>
+      <View style={styles.searchRow}>
+        <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+          <Ionicons name="calendar-outline" size={20} color="#718096" />
+          <Text style={[styles.dateSummary, { textAlign, writingDirection: textDirection }]}>{startDate} — {endDate}</Text>
+        </View>
+        <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
+      </View>
+      <FilterPanel
+        visible={showFilters}
+        onDismiss={() => setShowFilters(false)}
+        title={t('filters', language)}
+        clearLabel={t('clear', language)}
+        applyLabel={t('apply', language)}
+        onClear={clearFilters}
+        onApply={() => setShowFilters(false)}
+      >
+        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'الحالات' : 'Statuses'}</Text>
+        <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+          {(['pending', 'confirmed', 'rejected', 'completed', 'cancelled'] as OrderStatus[]).map((status) => (
+            <TouchableOpacity key={status} style={[styles.filter, statusFilters.includes(status) && styles.filterActive]} onPress={() => toggleStatus(status)}>
+              <Text style={[styles.filterText, statusFilters.includes(status) && styles.filterTextActive, { writingDirection: textDirection }]}>{t(status, language)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'نطاق التاريخ' : 'Date range'}</Text>
+        <View style={[styles.dateRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'من' : 'Start'}</Text><TextInput value={startDate} onChangeText={updateStartDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
+          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'إلى' : 'End'}</Text><TextInput value={endDate} onChangeText={updateEndDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
+        </View>
+        {dateError ? <Text style={[styles.dateError, { textAlign, writingDirection: textDirection }]}>{dateError}</Text> : null}
+      </FilterPanel>
+
+      {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingOrders', language)}</Text> : error ? (
+        <View style={styles.empty}><Ionicons name="alert-circle-outline" size={38} color="#BE123C" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOrders', language)}</Text><TouchableOpacity style={styles.filter} onPress={refresh}><Text style={styles.filterText}>{t('retry', language)}</Text></TouchableOpacity></View>
+      ) : dateError ? (
+        <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{dateError}</Text></View>
+      ) : (
+        <FlatList
+          data={orders}
+          keyExtractor={(order) => order.id}
+          contentContainerStyle={styles.list}
+          refreshing={loading && orders.length > 0}
+          onRefresh={refresh}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.1}
+          ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color="#208AEF" style={{ marginVertical: 10 }} /> : undefined}
+          ListEmptyComponent={<View style={styles.empty}><Ionicons name="receipt-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noOrdersFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryOrderFilter', language)}</Text></View>}
+          renderItem={({ item }) => (
+            <View style={styles.card}>
+              <TouchableOpacity style={styles.cardHeader} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
+                <View style={[styles.cardHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+                  <Text style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{item.id}</Text>
+                  <StatusBadge status={item.status} language={language} />
+                </View>
+                <Text style={[styles.customer, { textAlign, writingDirection: textDirection }]}>{item.customerName}</Text>
+                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{formatDate(item.createdAt, language)}</Text>
+                <View style={[styles.cardFooter, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.totalItems} {t('itemCount', language)}</Text>
+                  <Text style={[styles.total, { textAlign, writingDirection: textDirection }]}>{item.totalPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
+                </View>
+              </TouchableOpacity>
+              {item.groups.map((group) => (
+                <TouchableOpacity key={group.key} style={styles.providerCard} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
+                  <View style={[styles.providerHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+                    <View style={styles.providerInfo}><Text style={[styles.providerName, { textAlign, writingDirection: textDirection }]}>{group.name}</Text><Text style={[styles.providerType, { textAlign, writingDirection: textDirection }]}>{t(group.type, language)}</Text></View>
+                    <Text style={[styles.providerSubtotal, { textAlign, writingDirection: textDirection }]}>{group.subtotalAfter.toFixed(2)} {t('currencyEGP', language)}</Text>
+                  </View>
+                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('quantityLabel', language)}: {group.quantity} • {t('items', language)}: {group.lines.length}</Text>
+                  {group.lines.map((line) => (
+                    <View key={line.productId} style={styles.lineSummary}>
+                      <Text style={[styles.lineName, { textAlign, writingDirection: textDirection }]}>{line.productName}</Text>
+                      <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('quantityLabel', language)}: {line.quantity} • {t('discountLabel', language)}: {line.discountPercentage}%</Text>
+                      <Text style={[styles.lineTotal, { textAlign, writingDirection: textDirection }]}>{line.lineTotal.toFixed(2)} {t('currencyEGP', language)}</Text>
+                    </View>
+                  ))}
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+function StatusBadge({ status, language }: { status: OrderStatus; language: 'en' | 'ar' }) {
+  return <View style={[styles.status, styles[`status_${status}`] as any]}><Text style={[styles.statusText, styles[`statusText_${status}`] as any]}>{t(status, language)}</Text></View>;
+}
+
+function formatDate(date: string, language: 'en' | 'ar') {
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString(language === 'ar' ? 'ar' : 'en');
+}
