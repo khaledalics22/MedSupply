@@ -463,7 +463,12 @@ function AdminApp() {
   }
 
   if (screen === 'pharmacist-list') {
-    return <PharmacistManagementLayout initialStatus={pharmacistInitialStatus} onBack={() => setScreen('dashboard')} onSelected={(pharmacistId) => { setSelectedPharmacistId(pharmacistId); setScreen('pharmacist-detail'); }} />;
+    return <PharmacistManagementLayout
+      initialStatus={pharmacistInitialStatus}
+      onStatusChange={(status) => setPharmacistInitialStatus(status)}
+      onBack={() => setScreen('dashboard')}
+      onSelected={(pharmacistId) => { setSelectedPharmacistId(pharmacistId); setScreen('pharmacist-detail'); }}
+    />;
   }
   if (screen === 'pharmacist-detail' && selectedPharmacistId) {
     return <PharmacistDetailLayout pharmacistId={selectedPharmacistId} onBack={() => setScreen('pharmacist-list')} />;
