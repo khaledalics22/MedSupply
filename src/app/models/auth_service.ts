@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, SessionRestoreResult, User } from './auth';
-import { AuthSessionInvalidError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError } from './auth';
+import { AuthenticationError, AuthSessionInvalidError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError, RegistrationError } from './auth';
 import * as ExpoFileSystem from 'expo-file-system/legacy';
 
 function authDiag(event: string, details?: Record<string, unknown>): void {
@@ -12,12 +12,15 @@ function normalizeEmail(email: string): string {
 }
 
 function profileToUser(profile: Record<string, unknown>): User {
+  if (profile.role !== 'admin' && profile.role !== 'pharmacist') {
+    throw new ProfileTemporaryError('Your profile has an unrecognized account role. Please contact an administrator.');
+  }
+
   return {
     id: String(profile.id),
     fullName: String(profile.full_name ?? ''),
     email: String(profile.email ?? ''),
     phone: profile.phone ? String(profile.phone) : undefined,
-    profilePicture: profile.profile_picture ? String(profile.profile_picture) : undefined,
     pharmacyName: profile.pharmacy_name ? String(profile.pharmacy_name) : undefined,
     pharmacyAddress: profile.pharmacy_address ? String(profile.pharmacy_address) : undefined,
     pharmacyImageUrls: Array.isArray(profile.pharmacy_image_urls) ? profile.pharmacy_image_urls.map((value) => String(value)) : undefined,
@@ -52,7 +55,7 @@ async function getAuthorizedProfile(): Promise<User> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
+    .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -68,9 +71,22 @@ async function getAuthorizedProfile(): Promise<User> {
   const user = profileToUser(data);
   authDiag('profile load completed', { userId: user.id, role: user.role, accountStatus: user.accountStatus });
   if (user.role === 'admin') return user;
-  if (user.accountStatus === 'pending' || user.accountStatus === 'rejected' || user.accountStatus === 'inactive') return user;
-  if (user.accountStatus !== 'active') throw new ProfileTemporaryError('Your pharmacist account status could not be resolved.');
-  return user;
+  if (user.accountStatus === 'approved') return user;
+  if (user.accountStatus === 'pending') {
+    throw new ProfileAccountStatusError('pending', 'Your account is pending Admin approval.');
+  }
+  if (user.accountStatus === 'rejected') {
+    const reason = typeof data.rejection_reason === 'string' ? data.rejection_reason.trim() : '';
+    throw new ProfileAccountStatusError(
+      'rejected',
+      reason ? `Your registration has been rejected: ${reason}` : 'Your registration has been rejected.',
+      reason || undefined,
+    );
+  }
+  if (user.accountStatus === 'inactive') {
+    throw new ProfileAccountStatusError('inactive', 'This pharmacist account is inactive and cannot access the application.');
+  }
+  throw new ProfileTemporaryError('Your pharmacist account status could not be resolved. Please contact an administrator.');
 }
 
 function extensionForImage(image: { name: string; mimeType: string }): string {
@@ -135,20 +151,23 @@ async function uploadRegistrationImages(userId: string, images: NonNullable<Regi
 
 export class AuthService {
   async register(input: RegistrationInput): Promise<User> {
-    if (!supabase) throw new Error('Supabase is not configured.');
+    if (!supabase) throw new ProfileTemporaryError('Supabase is not configured.');
 
     const fullName = input.fullName.trim();
     const email = normalizeEmail(input.email);
     const phone = input.phone.trim();
+    const pharmacyName = input.pharmacyName?.trim() ?? '';
+    const pharmacyAddress = input.pharmacyAddress?.trim() ?? '';
+    const areaId = input.areaId?.trim() ?? '';
 
-    if (!fullName || !email || !phone || !input.password || !input.confirmPassword) {
-      throw new Error('Please complete all required fields.');
+    if (!fullName || !email || !phone || !pharmacyName || !pharmacyAddress || !areaId || !input.password || !input.confirmPassword) {
+      throw new RegistrationError('Please complete all required fields.');
     }
-    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Please enter a valid email address.');
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new RegistrationError('Please enter a valid email address.');
     if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(input.password)) {
-      throw new Error('Password must be at least 8 characters and include a letter and number.');
+      throw new RegistrationError('Password must be at least 8 characters and include a letter and number.');
     }
-    if (input.password !== input.confirmPassword) throw new Error('Passwords do not match.');
+    if (input.password !== input.confirmPassword) throw new RegistrationError('Passwords do not match.');
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -157,62 +176,76 @@ export class AuthService {
         data: {
           full_name: fullName,
           phone,
-          role: 'pharmacist',
-          pharmacy_name: input.pharmacyName?.trim() || null,
-          pharmacy_address: input.pharmacyAddress?.trim() || null,
-          area_id: input.areaId?.trim() || null,
+          pharmacy_name: pharmacyName,
+          pharmacy_address: pharmacyAddress,
+          area_id: areaId,
         },
       },
     });
 
     if (error) {
+      authDiag('sign-up failed', { code: error.code, message: error.message });
       if (error.message.toLowerCase().includes('already registered')) {
-        throw new Error('An account with this email already exists.');
+        throw new RegistrationError('An account with this email already exists.');
       }
-      throw new Error(error.message);
+      throw new RegistrationError(error.message);
     }
-    if (!data.user) throw new Error('Registration could not be completed.');
+    if (!data.user) throw new RegistrationError('Registration could not be completed.');
 
-    try {
-      if (input.pharmacyImages && input.pharmacyImages.length > 0) {
-        const uploadedPaths = await uploadRegistrationImages(data.user.id, input.pharmacyImages);
-        const { error: profileUpdateError } = await supabase
-          .from('profiles')
-          .update({ pharmacy_image_urls: uploadedPaths })
-          .eq('id', data.user.id);
+    const emailConfirmationRequired = data.session == null;
 
-        if (profileUpdateError) {
-          await cleanupRegistrationImagePaths(uploadedPaths);
-          authDiag('registration image profile association failed', { errorCode: profileUpdateError.code ?? 'DB_ERROR' });
-          throw new Error('Pharmacy images were uploaded, but their profile association could not be saved.');
+    if (!emailConfirmationRequired && input.pharmacyImages && input.pharmacyImages.length > 0) {
+      if (input.pharmacyImages.length > 10) {
+        throw new RegistrationError('At most 10 pharmacy images are allowed.');
+      }
+
+      const uploadedPaths = await uploadRegistrationImages(data.user.id, input.pharmacyImages);
+      const { error: profileUpdateError } = await supabase.rpc('update_my_profile', {
+        p_changes: { pharmacy_image_urls: uploadedPaths },
+      });
+
+      if (profileUpdateError) {
+        await cleanupRegistrationImagePaths(uploadedPaths);
+        authDiag('registration image profile association failed', {
+          code: profileUpdateError.code,
+          message: profileUpdateError.message,
+        });
+        throw new ProfileTemporaryError('Pharmacy images could not be associated with the profile. The account remains pending.');
+      }
+    }
+
+    if (!emailConfirmationRequired) {
+      try {
+        await getAuthorizedProfile();
+      } catch (caught) {
+        if (caught instanceof ProfileAccountStatusError && caught.status === 'pending') {
+          await supabase.auth.signOut();
+        } else if (caught instanceof ProfileMissingError) {
+          await supabase.auth.signOut();
+          throw caught;
+        } else {
+          throw caught;
         }
       }
-    } catch (caught) {
-      authDiag('registration image upload/association failed', { reason: caught instanceof Error ? caught.message : 'unknown' });
-      throw caught;
     }
-
-    authDiag('registration sign-out requested');
-    await supabase.auth.signOut();
-    authDiag('registration sign-out completed');
 
     return {
       id: data.user.id,
       fullName,
       email,
       phone,
-      pharmacyName: input.pharmacyName?.trim() || undefined,
-      pharmacyAddress: input.pharmacyAddress?.trim() || undefined,
+      pharmacyName,
+      pharmacyAddress,
       role: 'pharmacist',
       accountStatus: 'pending',
-      rejectionReason: undefined,
-      accountDecisions: [],
+      areaId,
       createdAt: data.user.created_at,
+      emailConfirmationRequired,
     };
   }
 
   async login(email: string, password: string): Promise<User> {
-    if (!supabase) throw new Error('Supabase is not configured.');
+    if (!supabase) throw new ProfileTemporaryError('Supabase is not configured.');
 
     authDiag('login started');
     const normalizedEmail = normalizeEmail(email);
@@ -221,7 +254,7 @@ export class AuthService {
     const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
     if (error) {
       authDiag('password sign-in failed', { errorCode: error.code });
-      throw new Error(error.message === 'Invalid login credentials' ? 'Invalid email or password.' : error.message);
+      throw new AuthenticationError(error.message === 'Invalid login credentials' ? 'Invalid email or password.' : error.message);
     }
     authDiag('password sign-in succeeded');
 
@@ -368,38 +401,33 @@ export class AuthService {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('profiles')
-      .select('id,full_name,email,phone,profile_picture,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
+      .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
       .eq('role', 'pharmacist')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);
     return (data ?? []).map((profile) => profileToUser(profile));
   }
 
-  async setPharmacistStatus(userId: string, status: 'active' | 'rejected' | 'inactive', reason?: string): Promise<User> {
+  async setPharmacistStatus(userId: string, status: 'approved' | 'rejected' | 'inactive', reason?: string): Promise<User> {
     if (!supabase) throw new Error('Supabase is not configured.');
 
     const admin = await getAuthorizedProfile();
     if (admin.role !== 'admin') throw new Error('Only an Administrator can change pharmacist status.');
 
-    let rpcName: 'approve_pharmacist_registration' | 'reject_pharmacist_registration' | 'set_pharmacist_active' | 'set_pharmacist_inactive';
-    const rpcArgs: Record<string, unknown> = { target_profile_id: userId };
-
-    if (status === 'active') {
-      const pharmacists = await this.getPharmacists();
-      const pharmacist = pharmacists.find((item) => item.id === userId);
-      rpcName = pharmacist?.accountStatus === 'pending'
-        ? 'approve_pharmacist_registration'
-        : 'set_pharmacist_active';
-    } else if (status === 'inactive') {
-      rpcName = 'set_pharmacist_inactive';
-    } else {
+    if (status === 'approved') {
+      const { error } = await supabase.rpc('approve_pharmacist', { p_target_id: userId });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    } else if (status === 'rejected') {
       if (!reason?.trim()) throw new Error('A rejection reason is required.');
-      rpcName = 'reject_pharmacist_registration';
-      rpcArgs.rejection_reason = reason.trim();
+      const { error } = await supabase.rpc('reject_pharmacist', {
+        p_target_id: userId,
+        p_reason: reason.trim(),
+      });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    } else {
+      const { error } = await supabase.rpc('deactivate_pharmacist', { p_target_id: userId });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     }
-
-    const { error } = await supabase.rpc(rpcName, rpcArgs);
-    if (error) throw new Error(error.message);
 
     const items = await this.getPharmacists();
     const updated = items.find((item) => item.id === userId);

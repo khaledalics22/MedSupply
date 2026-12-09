@@ -5,7 +5,7 @@ import { BackHandler, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, 
 
 import { useAppState } from '../../state/app_state';
 import { useAuthState } from '../../state/auth_state';
-import { ProfileAccountStatusError } from '../../models/auth';
+import { AuthenticationError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError, RegistrationError } from '../../models/auth';
 import { t } from '../../i18n';
 import styles from './styles';
 import { supabase } from '../../../lib/supabase';
@@ -23,10 +23,11 @@ type LocationOption = {
 };
 
 export default function AuthLayout() {
-  const { login, register, pendingLoginNotice, rejectedLoginNotice } = useAuthState();
+  const { login, register, pendingLoginNotice, rejectedLoginNotice, profileError } = useAuthState();
   const { language, setLanguage } = useAppState();
   const pendingExit = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submitInFlight = useRef(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -62,6 +63,7 @@ export default function AuthLayout() {
   };
 
   const submit = async () => {
+    if (submitInFlight.current) return;
     resetFeedback();
     let validation = '';
     if (mode === 'login') {
@@ -82,6 +84,7 @@ export default function AuthLayout() {
 
     if (validation) { setError(validation); return; }
 
+    submitInFlight.current = true;
     setLoading(true);
     try {
       if (mode === 'login') {
@@ -93,6 +96,14 @@ export default function AuthLayout() {
     } catch (caught) {
       if (caught instanceof ProfileAccountStatusError && (caught.status === 'pending' || caught.status === 'rejected')) {
         setError('');
+      } else if (caught instanceof ProfileAccountStatusError && caught.status === 'inactive') {
+        setError(caught.message);
+      } else if (caught instanceof ProfileMissingError || caught instanceof ProfileTemporaryError) {
+        setError(caught.message);
+      } else if (caught instanceof AuthenticationError) {
+        setError(t('authenticationFailed', language));
+      } else if (caught instanceof RegistrationError) {
+        setError(caught.message);
       } else {
         const message = caught instanceof Error ? caught.message : '';
         setError(message.toLowerCase().includes('pharmacy image')
@@ -100,6 +111,7 @@ export default function AuthLayout() {
           : t('authenticationFailed', language));
       }
     } finally {
+      submitInFlight.current = false;
       setLoading(false);
     }
   };
@@ -408,7 +420,7 @@ export default function AuthLayout() {
           ) : null}
           {mode === 'login' && rejectedLoginNotice ? (
             <Text style={[styles.pendingApprovalText, { textAlign, writingDirection: textDirection }]}> 
-              {t('rejectedRegistration', language)}
+              {profileError || t('rejectedRegistration', language)}
             </Text>
           ) : null}
 

@@ -34,6 +34,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   const restoreGeneration = useRef(0);
   const restoreInFlight = useRef(false);
   const pendingRestoreReason = useRef<string | null>(null);
+  const loginRequest = useRef<Promise<User> | null>(null);
 
   const restore = useCallback(async (reason: string) => {
     const generation = ++restoreGeneration.current;
@@ -57,11 +58,15 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setProfileStatus('idle');
         setProfileError(null);
+        setPendingLoginNotice(false);
+        setRejectedLoginNotice(false);
       } else if (result.kind === 'authenticated') {
         setSessionPresent(true);
         setUser(result.user);
-        setProfileStatus(result.user.accountStatus && result.user.accountStatus !== 'active' ? result.user.accountStatus : 'ready');
+        setProfileStatus('ready');
         setProfileError(null);
+        setPendingLoginNotice(false);
+        setRejectedLoginNotice(false);
       } else if (result.kind === 'invalid-session') {
         void authService.logout().catch(() => undefined);
         setSessionPresent(false);
@@ -83,6 +88,8 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setProfileStatus(result.status);
         setProfileError(result.message);
+        setPendingLoginNotice(result.status === 'pending');
+        setRejectedLoginNotice(result.status === 'rejected');
       }
 
       if (__DEV__) console.log('[DIAG][auth-state] restore applied', { at: new Date().toISOString(), reason, kind: result.kind });
@@ -142,51 +149,61 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     await restore('profile-retry');
   }, [restore]);
 
-  const login = async (email: string, password: string) => {
+  const login = (email: string, password: string): Promise<User> => {
+    if (loginRequest.current) return loginRequest.current;
     setPendingLoginNotice(false);
     setRejectedLoginNotice(false);
-    try {
-      const authenticatedUser = await authService.login(email, password);
-      setSessionPresent(true);
-      setUser(authenticatedUser);
-      setProfileStatus(authenticatedUser.accountStatus && authenticatedUser.accountStatus !== 'active' ? authenticatedUser.accountStatus : 'ready');
-      setProfileError(null);
-      setIsRestoring(false);
-      setPendingLoginNotice(authenticatedUser.role === 'pharmacist' && authenticatedUser.accountStatus === 'pending');
-      if (__DEV__) console.log('[DIAG][auth-state] login accepted', { at: new Date().toISOString(), userId: authenticatedUser.id, role: authenticatedUser.role });
-      return authenticatedUser;
-    } catch (caught) {
-      if (caught instanceof ProfileAccountStatusError) {
+    const request = (async () => {
+      try {
+        const authenticatedUser = await authService.login(email, password);
         setSessionPresent(true);
-        setUser(null);
-        setProfileStatus(caught.status);
-        setProfileError(caught.message);
+        setUser(authenticatedUser);
+        setProfileStatus('ready');
+        setProfileError(null);
         setIsRestoring(false);
-        setPendingLoginNotice(caught.status === 'pending');
-        setRejectedLoginNotice(caught.status === 'rejected');
-      } else if (caught instanceof ProfileMissingError) {
-        setSessionPresent(true);
-        setUser(null);
-        setProfileStatus('missing');
-        setProfileError(caught.message);
-        setIsRestoring(false);
-      } else if (caught instanceof ProfileTemporaryError) {
-        setSessionPresent(true);
-        setUser(null);
-        setProfileStatus('temporary-error');
-        setProfileError(caught.message);
-        setIsRestoring(false);
+        if (__DEV__) console.log('[DIAG][auth-state] login accepted', { at: new Date().toISOString(), userId: authenticatedUser.id, role: authenticatedUser.role });
+        return authenticatedUser;
+      } catch (caught) {
+        if (caught instanceof ProfileAccountStatusError) {
+          setSessionPresent(true);
+          setUser(null);
+          setProfileStatus(caught.status);
+          setProfileError(caught.message);
+          setIsRestoring(false);
+          setPendingLoginNotice(caught.status === 'pending');
+          setRejectedLoginNotice(caught.status === 'rejected');
+        } else if (caught instanceof ProfileMissingError) {
+          setSessionPresent(true);
+          setUser(null);
+          setProfileStatus('missing');
+          setProfileError(caught.message);
+          setIsRestoring(false);
+        } else if (caught instanceof ProfileTemporaryError) {
+          setSessionPresent(true);
+          setUser(null);
+          setProfileStatus('temporary-error');
+          setProfileError(caught.message);
+          setIsRestoring(false);
+        }
+        throw caught;
+      } finally {
+        loginRequest.current = null;
       }
-      throw caught;
-    }
+    })();
+    loginRequest.current = request;
+    return request;
   };
 
   const register = async (input: RegistrationInput) => {
     setPendingLoginNotice(false);
     setRejectedLoginNotice(false);
+    setProfileError(null);
     const registeredUser = await authService.register(input);
+    setSessionPresent(false);
     setUser(null);
-    await authService.logout();
+    setProfileStatus('pending');
+    setPendingLoginNotice(true);
+    setIsRestoring(false);
     return registeredUser;
   };
 
@@ -206,7 +223,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     if (!user) throw new Error('You must be logged in to update your profile.');
     const updatedUser = await authService.updateProfile(user.id, input);
     setUser(updatedUser);
-    setProfileStatus(updatedUser.accountStatus && updatedUser.accountStatus !== 'active' ? updatedUser.accountStatus : 'ready');
+    setProfileStatus('ready');
     setProfileError(null);
     return updatedUser;
   };

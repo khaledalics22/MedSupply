@@ -107,7 +107,7 @@ export interface OrderLineSnapshot {
   minimumOrderValueSnapshot?: number;
 }
 
-export type OrderStatus = 'pending' | 'approved' | 'rejected' | 'completed';
+export type OrderStatus = 'pending' | 'confirmed' | 'rejected' | 'completed' | 'cancelled';
 
 export interface Order {
   id: string;
@@ -125,8 +125,10 @@ export interface Order {
   pharmacistId?: string;
   rejectionReason?: string;
   approvedAt?: string;
+  confirmedAt?: string;
   rejectedAt?: string;
   completedAt?: string;
+  cancelledAt?: string;
   stockDeducted?: boolean;
   subtotalAmount?: number;
   lineCount?: number;
@@ -229,7 +231,7 @@ export interface OrderCreationResult {
 
 export interface OrderActionResult {
   orderId: string;
-  status: 'approved' | 'rejected' | 'completed';
+  status: 'confirmed' | 'rejected' | 'completed' | 'cancelled';
 }
 
 export type DeliveryCoverage = {

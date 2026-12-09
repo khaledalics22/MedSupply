@@ -280,7 +280,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     try {
       const result = await iocContainer.getDatabase().approveOrderAsync(orderId);
       setOrders((previous) => previous.map((item) => item.id === result.orderId
-        ? { ...item, status: 'approved', approvedAt: new Date().toISOString() }
+        ? { ...item, status: 'confirmed', confirmedAt: new Date().toISOString() }
         : item));
       if (user?.id && user.role === 'pharmacist') {
         const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);

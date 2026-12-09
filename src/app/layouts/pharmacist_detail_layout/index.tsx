@@ -185,8 +185,8 @@ export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharm
   const approve = async () => {
     if (!pharmacist || pharmacist.accountStatus !== 'pending' || submitting) return;
     setSubmitting(true); setError('');
-    try { await authService.setPharmacistStatus(pharmacist.id, 'active'); await refresh(); setApproveVisible(false); setFeedback(t('pharmacistApproved', language)); }
-    catch { setError(t('unableApprovePharmacist', language)); } finally { setSubmitting(false); }
+    try { await authService.setPharmacistStatus(pharmacist.id, 'approved'); await refresh(); setApproveVisible(false); setFeedback(t('pharmacistApproved', language)); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : t('unableApprovePharmacist', language)); } finally { setSubmitting(false); }
   };
 
   const reject = async () => {
@@ -194,21 +194,25 @@ export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharm
     if (!reason.trim()) { setError(t('rejectionReasonRequired', language)); return; }
     setSubmitting(true); setError('');
     try { await authService.setPharmacistStatus(pharmacist.id, 'rejected', reason); await refresh(); setRejectVisible(false); setReason(''); setFeedback(t('pharmacistRejected', language)); }
-    catch { setError(t('unableRejectPharmacist', language)); } finally { setSubmitting(false); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : t('unableRejectPharmacist', language)); } finally { setSubmitting(false); }
   };
 
   const deactivate = async () => {
-    if (!pharmacist || pharmacist.accountStatus !== 'active') return;
-    setError('');
+    if (!pharmacist || pharmacist.accountStatus !== 'approved' || submitting) return;
+    setSubmitting(true); setError('');
     try { await authService.setPharmacistStatus(pharmacist.id, 'inactive'); await refresh(); setInactiveVisible(false); setFeedback(t('pharmacistDeactivated', language)); }
-    catch { setError(t('unableDeactivatePharmacist', language)); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : t('unableDeactivatePharmacist', language)); } finally { setSubmitting(false); }
   };
 
   const reactivate = async () => {
-    if (!pharmacist || pharmacist.accountStatus !== 'inactive') return;
-    setError('');
-    try { await authService.setPharmacistStatus(pharmacist.id, 'active'); await refresh(); setFeedback(t('pharmacistReactivated', language)); }
-    catch { setError(t('unableReactivatePharmacist', language)); }
+    if (!pharmacist || pharmacist.accountStatus !== 'inactive' || submitting) return;
+    setSubmitting(true); setError('');
+    try {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      const { error } = await supabase.rpc('reactivate_pharmacist', { p_target_id: pharmacist.id });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+      await refresh(); setFeedback(t('pharmacistReactivated', language));
+    } catch (caught) { setError(caught instanceof Error ? caught.message : t('unableReactivatePharmacist', language)); } finally { setSubmitting(false); }
   };
 
   const ViewerHeader = ({ imageIndex: _imageIndex }: { imageIndex: number }) => (
@@ -285,7 +289,7 @@ export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharm
         {pharmacist.rejectionReason ? <View style={styles.rejection}><Text style={[styles.rejectionLabel, { textAlign, writingDirection: textDirection }]}>{t('rejectionReason', language)}</Text><Text style={[styles.rejectionText, { textAlign, writingDirection: textDirection }]}>{pharmacist.rejectionReason}</Text></View> : null}
 
         {pharmacist.accountStatus === 'pending' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.rejectButton} onPress={() => setRejectVisible(true)}><Text style={styles.rejectText}>{t('reject', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.approveButton} onPress={() => setApproveVisible(true)}><Text style={styles.approveText}>{t('approve', language)}</Text></TouchableOpacity></View> : null}
-        {pharmacist.accountStatus === 'active' ? <TouchableOpacity style={styles.inactiveButton} onPress={() => setInactiveVisible(true)}><Text style={styles.inactiveText}>{t('deactivateAccount', language)}</Text></TouchableOpacity> : null}
+        {pharmacist.accountStatus === 'approved' ? <TouchableOpacity style={styles.inactiveButton} onPress={() => setInactiveVisible(true)}><Text style={styles.inactiveText}>{t('deactivateAccount', language)}</Text></TouchableOpacity> : null}
         {pharmacist.accountStatus === 'inactive' ? <TouchableOpacity style={styles.approveButton} onPress={() => void reactivate()}><Text style={styles.approveText}>{t('reactivateAccount', language)}</Text></TouchableOpacity> : null}
 
         <View style={styles.card}><Text style={[styles.sectionTitle, { textAlign, writingDirection: textDirection }]}>{t('orderHistory', language)}</Text>{orderHistory.length === 0 ? <Text style={[styles.empty, { textAlign, writingDirection: textDirection }]}>{t('noOrdersFoundShort', language)}</Text> : orderHistory.map((order) => <View key={order.id} style={styles.orderRow}><Text style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{order.id}</Text><Text style={[styles.orderMeta, { textAlign, writingDirection: textDirection }]}>{t(order.status as 'pending' | 'approved' | 'rejected' | 'completed', language)} • {order.totalItems} {t('itemsLabel', language)} • {order.totalPrice.toFixed(2)} EGP</Text></View>)}</View>

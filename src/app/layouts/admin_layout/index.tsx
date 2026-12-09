@@ -2,13 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useEffect, useState } from "react";
 
-import { iocContainer } from "../../models/ioc_container";
-import { getStockStatus } from "../../models/database";
 import { authService } from "../../models/auth_service";
 import { useAuthState } from "../../state/auth_state";
 import { t } from "../../i18n";
 import { useAppState } from "../../state/app_state";
 import styles from "./styles";
+import { getStockStatus } from "../../models/database";
+import { supabase } from "../../../lib/supabase";
 
 type SummaryCardProps = {
   label: string;
@@ -51,33 +51,22 @@ export default function AdminLayout({
   onManufacturerManagement: () => void;
   onAddManufacturer: () => void;
   onManageOrders: (
-    status?: "pending" | "approved" | "rejected" | "completed",
+    status?: "pending" | "confirmed" | "rejected" | "completed" | "cancelled",
   ) => void;
   onProductOverview: () => void;
   onLowStockOverview: () => void;
   onPharmacists: (
-    status?: "all" | "pending" | "active" | "rejected" | "inactive",
+    status?: "all" | "pending" | "approved" | "rejected" | "inactive",
   ) => void;
   onProfile: () => void;
 }) {
   const { user, logout } = useAuthState();
   const { language } = useAppState();
-  const database = iocContainer.getDatabase();
-  const [pharmacists, setPharmacists] = useState<
-    import("../../models/auth").User[]
-  >([]);
-  const [stores, setStores] = useState<
-    import("../../models/data_types").Store[]
-  >([]);
-  const [manufacturers, setManufacturers] = useState<
-    import("../../models/data_types").Factory[]
-  >([]);
-  const [products, setProducts] = useState<
-    import("../../models/data_types").Product[]
-  >([]);
-  const [orders, setOrders] = useState<
-    import("../../models/data_types").Order[]
-  >([]);
+  const [pharmacists, setPharmacists] = useState<import("../../models/auth").User[]>([]);
+  const [providerCounts, setProviderCounts] = useState({ totalStores: 0, activeStores: 0, totalManufacturers: 0, activeManufacturers: 0 });
+  const [productCounts, setProductCounts] = useState({ listings: 0, active: 0, lowStock: 0, outOfStock: 0 });
+  const [orderCounts, setOrderCounts] = useState({ pending: 0, confirmed: 0, rejected: 0, completed: 0, cancelled: 0 });
+  const [pendingPreview, setPendingPreview] = useState<Array<{ id: string; customerName?: string; createdAt: string; totalItems: number; totalPrice: number }>>([]);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState(false);
   const [dashboardRefresh, setDashboardRefresh] = useState(0);
@@ -86,41 +75,16 @@ export default function AdminLayout({
   const textAlign = isArabic ? "right" : "left";
   const currency = t("currencyEGP", language);
 
-  const activeStores = stores.filter(
-    (store) => store.status === "active",
-  ).length;
-  const activeManufacturers = manufacturers.filter(
-    (manufacturer) => manufacturer.status === "active",
-  ).length;
-  const activeProducts = products.filter(
-    (product) => product.isAvailable && product.stockQuantity > 0,
-  ).length;
-  const lowStockProducts = products.filter(
-    (product) =>
-      getStockStatus(product.stockQuantity, product.isAvailable) ===
-      "low_stock",
-  ).length;
-  const outOfStockProducts = products.filter(
-    (product) =>
-      getStockStatus(product.stockQuantity, product.isAvailable) ===
-      "out_of_stock",
-  ).length;
-  const pendingOrderCount = orders.filter(
-    (order) => order.status === "pending",
-  ).length;
-  const approvedOrderCount = orders.filter(
-    (order) => order.status === "approved",
-  ).length;
-  const rejectedOrderCount = orders.filter(
-    (order) => order.status === "rejected",
-  ).length;
-  const completedOrderCount = orders.filter(
-    (order) => order.status === "completed",
-  ).length;
-  const pendingOrders = orders.filter((order) => order.status === "pending");
-  const pendingPreview = [...pendingOrders]
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-    .slice(0, 3);
+  const activeStores = providerCounts.activeStores;
+  const activeManufacturers = providerCounts.activeManufacturers;
+  const activeProducts = productCounts.active;
+  const lowStockProducts = productCounts.lowStock;
+  const outOfStockProducts = productCounts.outOfStock;
+  const pendingOrderCount = orderCounts.pending;
+  const confirmedOrderCount = orderCounts.confirmed;
+  const rejectedOrderCount = orderCounts.rejected;
+  const completedOrderCount = orderCounts.completed;
+  const pendingOrders = pendingPreview;
 
   const formatDate = (date: string) => {
     const parsed = new Date(date);
@@ -153,41 +117,67 @@ export default function AdminLayout({
       setDashboardLoading(true);
       setDashboardError(false);
       try {
-        const [storeItems, manufacturerItems, pharmacistItems, orderItems] =
-          await Promise.all([
-            database.getStoresAsync(true),
-            database.getFactoriesAsync(true),
-            authService.getPharmacists(),
-            database.getAllOrdersAsync(),
-          ]);
-        const [storeProducts, manufacturerProducts] = await Promise.all([
-          Promise.all(
-            storeItems.map((store) =>
-              database.getProductsByStoreAsync(store.id),
-            ),
-          ),
-          Promise.all(
-            manufacturerItems.map((manufacturer) =>
-              database.getProductsByManufacturerAsync(manufacturer.id),
-            ),
-          ),
+        if (!supabase) throw new Error("Supabase is not configured.");
+
+        const [pharmacistItems, providerResult, offerResult, productResult, orderResult, pendingResult] = await Promise.all([
+          authService.getPharmacists(),
+          supabase.from("providers").select("provider_type,status,deleted_at"),
+          supabase.from("product_offers").select("is_available,stock_quantity"),
+          supabase.from("products").select("id", { count: "exact", head: true }),
+          supabase.from("orders").select("status"),
+          supabase.from("orders").select("id,created_at,total,pharmacist_id,profiles:pharmacist_id(full_name,pharmacy_name),order_items(quantity)").eq("status", "pending").order("created_at", { ascending: false }).limit(3),
         ]);
+
+        if (providerResult.error) throw new Error(`${providerResult.error.code ?? "DB_ERROR"}: ${providerResult.error.message}`);
+        if (offerResult.error) throw new Error(`${offerResult.error.code ?? "DB_ERROR"}: ${offerResult.error.message}`);
+        if (productResult.error) throw new Error(`${productResult.error.code ?? "DB_ERROR"}: ${productResult.error.message}`);
+        if (orderResult.error) throw new Error(`${orderResult.error.code ?? "DB_ERROR"}: ${orderResult.error.message}`);
+        if (pendingResult.error) throw new Error(`${pendingResult.error.code ?? "DB_ERROR"}: ${pendingResult.error.message}`);
+
         if (!active) return;
-        const combinedProducts = [
-          ...storeProducts.flat(),
-          ...manufacturerProducts.flat(),
-        ];
-        setStores(storeItems);
-        setManufacturers(manufacturerItems);
+
+        const providers = providerResult.data ?? [];
+        setProviderCounts({
+          totalStores: providers.filter((row) => row.provider_type === "store" && row.deleted_at == null).length,
+          activeStores: providers.filter((row) => row.provider_type === "store" && row.status === "active" && row.deleted_at == null).length,
+          totalManufacturers: providers.filter((row) => row.provider_type === "manufacturer" && row.deleted_at == null).length,
+          activeManufacturers: providers.filter((row) => row.provider_type === "manufacturer" && row.status === "active" && row.deleted_at == null).length,
+        });
+
+        const offers = offerResult.data ?? [];
+        setProductCounts({
+          listings: productResult.count ?? 0,
+          active: offers.filter((row) => row.is_available && row.stock_quantity > 0).length,
+          lowStock: offers.filter((row) => getStockStatus(Number(row.stock_quantity), Boolean(row.is_available)) === "low_stock").length,
+          outOfStock: offers.filter((row) => getStockStatus(Number(row.stock_quantity), Boolean(row.is_available)) === "out_of_stock").length,
+        });
+
         setPharmacists(pharmacistItems);
-        setOrders(orderItems);
-        setProducts(
-          Array.from(
-            new Map(
-              combinedProducts.map((product) => [product.id, product]),
-            ).values(),
-          ),
-        );
+
+        const statuses = (orderResult.data ?? []).map((row) => String(row.status));
+        setOrderCounts({
+          pending: statuses.filter((status) => status === "pending").length,
+          confirmed: statuses.filter((status) => status === "confirmed").length,
+          rejected: statuses.filter((status) => status === "rejected").length,
+          completed: statuses.filter((status) => status === "completed").length,
+          cancelled: statuses.filter((status) => status === "cancelled").length,
+        });
+
+        const previews = (pendingResult.data ?? []).map((row) => {
+          const profileData = row.profiles as unknown;
+          const profile = Array.isArray(profileData)
+            ? profileData[0] as Record<string, unknown> | undefined
+            : profileData as Record<string, unknown> | undefined;
+          const itemRows = Array.isArray(row.order_items) ? row.order_items as Array<Record<string, unknown>> : [];
+          return {
+            id: String(row.id),
+            customerName: profile?.full_name ? String(profile.full_name) : undefined,
+            createdAt: String(row.created_at ?? ""),
+            totalItems: itemRows.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0),
+            totalPrice: Number(row.total ?? 0),
+          };
+        });
+        setPendingPreview(previews);
       } catch {
         if (active) setDashboardError(true);
       } finally {
@@ -195,22 +185,15 @@ export default function AdminLayout({
       }
     };
     void loadDashboard();
-    return () => {
-      active = false;
-    };
-  }, [database, dashboardRefresh]);
+    return () => { active = false; };
+  }, [dashboardRefresh]);
 
   const pharmacistCounts = {
     total: pharmacists.length,
-    pending: pharmacists.filter(
-      (pharmacist) => pharmacist.accountStatus === "pending",
-    ).length,
-    active: pharmacists.filter(
-      (pharmacist) => pharmacist.accountStatus === "active",
-    ).length,
-    inactive: pharmacists.filter(
-      (pharmacist) => pharmacist.accountStatus === "inactive",
-    ).length,
+    pending: pharmacists.filter((pharmacist) => pharmacist.accountStatus === "pending").length,
+    approved: pharmacists.filter((pharmacist) => pharmacist.accountStatus === "approved").length,
+    rejected: pharmacists.filter((pharmacist) => pharmacist.accountStatus === "rejected").length,
+    inactive: pharmacists.filter((pharmacist) => pharmacist.accountStatus === "inactive").length,
   };
 
   if (dashboardLoading)
@@ -419,12 +402,12 @@ export default function AdminLayout({
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.summaryCardWrapper}
-            onPress={() => onPharmacists("active")}
+            onPress={() => onPharmacists("approved")}
             activeOpacity={0.8}
           >
             <SummaryCard
               label={t("activePharmacists", language)}
-              count={pharmacistCounts.active}
+              count={pharmacistCounts.approved}
               icon="person-add-outline"
               color="#16794A"
               backgroundColor="#DCFCE7"
@@ -450,7 +433,7 @@ export default function AdminLayout({
           >
             <SummaryCard
               label={t("totalStores", language)}
-              count={stores.length}
+              count={providerCounts.totalStores}
               icon="storefront-outline"
               color="#208AEF"
               backgroundColor="#EAF4FF"
@@ -463,7 +446,7 @@ export default function AdminLayout({
           >
             <SummaryCard
               label={t("activeStores", language)}
-              count={activeStores}
+              count={providerCounts.activeStores}
               icon="checkmark-circle-outline"
               color="#16794A"
               backgroundColor="#DCFCE7"
@@ -476,7 +459,7 @@ export default function AdminLayout({
           >
             <SummaryCard
               label={t("totalManufacturers", language)}
-              count={manufacturers.length}
+              count={providerCounts.totalManufacturers}
               icon="business-outline"
               color="#7C3AED"
               backgroundColor="#F3E8FF"
@@ -489,7 +472,7 @@ export default function AdminLayout({
           >
             <SummaryCard
               label={t("activeManufacturers", language)}
-              count={activeManufacturers}
+              count={providerCounts.activeManufacturers}
               icon="checkmark-circle-outline"
               color="#16794A"
               backgroundColor="#DCFCE7"
@@ -502,7 +485,7 @@ export default function AdminLayout({
           >
             <SummaryCard
               label={t("productListings", language)}
-              count={products.length}
+              count={productCounts.listings}
               icon="cube-outline"
               color="#0F9F6E"
               backgroundColor="#DCFCE7"
@@ -562,12 +545,12 @@ export default function AdminLayout({
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.summaryCardWrapper}
-            onPress={() => onManageOrders("approved")}
+            onPress={() => onManageOrders("confirmed")}
             activeOpacity={0.8}
           >
             <SummaryCard
               label={t("approvedOrders", language)}
-              count={approvedOrderCount}
+              count={confirmedOrderCount}
               icon="checkmark-circle-outline"
               color="#16794A"
               backgroundColor="#DCFCE7"
@@ -734,8 +717,7 @@ export default function AdminLayout({
                       { textAlign, writingDirection: textDirection },
                     ]}
                   >
-                    {t("pharmacist", language)} •{" "}
-                    {order.customerName ?? order.sellerName}
+                    {order.customerName}
                   </Text>
                   <View
                     style={[

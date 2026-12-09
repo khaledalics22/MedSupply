@@ -178,12 +178,16 @@ export class SupabaseProviderDatabase {
     };
   }
 
-  private mapOrderActionResult(data: unknown, expectedStatus: 'approved' | 'rejected' | 'completed'): OrderActionResult {
+  private mapOrderActionResult(
+    data: unknown,
+    expectedStatus: 'confirmed' | 'rejected' | 'completed' | 'cancelled',
+  ): OrderActionResult {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       throw new Error('Supabase did not return a valid order action result.');
     }
     const result = data as Record<string, unknown>;
-    const orderId = typeof result.order_id === 'string' ? result.order_id.trim() : '';
+    const orderIdValue = result.order_id ?? result.id;
+    const orderId = typeof orderIdValue === 'string' ? orderIdValue.trim() : '';
     const status = result.status;
     if (!orderId) throw new Error('Supabase did not return a valid order ID.');
     if (status !== expectedStatus) throw new Error(`Unexpected order action status: ${String(status)}.`);
@@ -585,15 +589,18 @@ export class SupabaseProviderDatabase {
   async approveOrderAsync(orderId: string): Promise<OrderActionResult> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.rpc('approve_order', { target_order_id: orderId });
+    const { data, error } = await client.rpc('confirm_order', { p_order_id: orderId });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return this.mapOrderActionResult(data, 'approved');
+    return this.mapOrderActionResult(data, 'confirmed');
   }
 
   async rejectOrderAsync(orderId: string): Promise<OrderActionResult> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.rpc('reject_order', { target_order_id: orderId });
+    const { data, error } = await client.rpc('reject_order', {
+      p_order_id: orderId,
+      p_reason: 'Rejected by administrator',
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapOrderActionResult(data, 'rejected');
   }
@@ -601,7 +608,7 @@ export class SupabaseProviderDatabase {
   async completeOrderAsync(orderId: string): Promise<OrderActionResult> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.rpc('complete_order', { target_order_id: orderId });
+    const { data, error } = await client.rpc('complete_order', { p_order_id: orderId });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapOrderActionResult(data, 'completed');
   }

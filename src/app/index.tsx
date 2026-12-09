@@ -347,9 +347,9 @@ function AdminApp() {
   const [providerId, setProviderId] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [productOverviewStockFilter, setProductOverviewStockFilter] = useState<'all' | 'available' | 'low_stock' | 'out_of_stock'>('all');
-  const [adminOrdersInitialStatus, setAdminOrdersInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'completed'>('all');
+  const [adminOrdersInitialStatus, setAdminOrdersInitialStatus] = useState<'all' | 'pending' | 'confirmed' | 'rejected' | 'completed' | 'cancelled'>('all');
   const [selectedPharmacistId, setSelectedPharmacistId] = useState<string | null>(null);
-  const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'active' | 'rejected' | 'inactive'>('all');
+  const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'inactive'>('all');
   const [storeListRefresh, setStoreListRefresh] = useState(0);
   const [manufacturerListRefresh, setManufacturerListRefresh] = useState(0);
 

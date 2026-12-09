@@ -128,11 +128,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
           </View>;
         })}
 
-        {order.status === 'pending' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-          <TouchableOpacity style={styles.rejectButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('reject'); }}><Text style={[styles.rejectText, { textAlign, writingDirection: textDirection }]}>{t('rejectOrder', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('approve'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('approveOrder', language)}</Text></TouchableOpacity>
-        </View> : null}
-        {order.status === 'approved' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+        {order.status === 'confirmed' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('complete'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('completeOrder', language)}</Text></TouchableOpacity>
         </View> : null}
       </ScrollView>

@@ -26,7 +26,7 @@ export default function OrdersLayout({
     useAppState();
   const { user } = useAuthState();
   const [tab, setTab] = useState<
-    "all" | "pending" | "approved" | "rejected" | "completed"
+    "all" | "pending" | "confirmed" | "rejected" | "completed" | "cancelled"
   >("all");
   const [reorderFeedback, setReorderFeedback] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export default function OrdersLayout({
     : undefined;
 
   const statusLabel = (status: string) =>
-    t(status as "pending" | "approved" | "rejected" | "completed", language);
+    t(status as "pending" | "confirmed" | "rejected" | "completed" | "cancelled", language);
 
   if (selectedOrder) {
     const groups = new Map<
@@ -80,17 +80,22 @@ export default function OrdersLayout({
         label: t("pendingReviewTimeline", language),
         active:
           selectedOrder.status === "pending" ||
-          selectedOrder.status === "approved" ||
-          selectedOrder.status === "completed",
+          selectedOrder.status === "confirmed" ||
+          selectedOrder.status === "completed" ||
+          selectedOrder.status === "rejected" ||
+          selectedOrder.status === "cancelled",
       },
       {
         label:
           selectedOrder.status === "rejected"
             ? t("rejectedTimeline", language)
-            : t("approvedTimeline", language),
+            : selectedOrder.status === "cancelled"
+              ? t("cancelled", language)
+              : t("confirmed", language),
         active:
-          selectedOrder.status === "approved" ||
+          selectedOrder.status === "confirmed" ||
           selectedOrder.status === "rejected" ||
+          selectedOrder.status === "cancelled" ||
           selectedOrder.status === "completed",
       },
       {
@@ -372,7 +377,7 @@ export default function OrdersLayout({
           ]}
         >
           {(
-            ["all", "pending", "approved", "rejected", "completed"] as const
+            ["all", "pending", "confirmed", "rejected", "completed", "cancelled"] as const
           ).toReversed().map((status) => (
             <TouchableOpacity
               key={status}

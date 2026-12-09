@@ -15,6 +15,10 @@ export interface User {
   accountDecisions?: AccountDecision[];
   pharmacyImageUrls?: string[];
   areaId?: string;
+  areaName?: string;
+  cityName?: string;
+  governorateName?: string;
+  emailConfirmationRequired?: boolean;
 }
 
 export interface AuthAccount {
@@ -55,7 +59,7 @@ export interface PasswordChangeInput {
   confirmPassword: string;
 }
 
-export type PharmacistAccountStatus = 'pending' | 'active' | 'rejected' | 'inactive';
+export type PharmacistAccountStatus = 'pending' | 'approved' | 'rejected' | 'inactive';
 
 export interface AccountDecision {
   status: 'approved' | 'rejected' | 'inactive' | 'reactivated';
@@ -74,6 +78,8 @@ export type SessionRestoreResult =
   | { kind: 'invalid-session'; message: string };
 
 export class AuthSessionInvalidError extends Error {}
+export class AuthenticationError extends Error {}
+export class RegistrationError extends Error {}
 export class ProfileTemporaryError extends Error {}
 export class ProfileMissingError extends Error {}
 export class ProfileAccountStatusError extends Error {
