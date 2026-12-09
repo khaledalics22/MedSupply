@@ -5,22 +5,22 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, Tou
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import SearchablePaginatedDropdown from '../../components/searchable_paginated_dropdown';
 import styles from './styles';
 
 type ProviderOption = { id: string; name: string; providerType: 'store' | 'manufacturer'; status: 'active' | 'inactive' };
-type ProductOption = { id: string; name: string; arabicName: string; dosage: string };
+type ProductOption = { id: string; name: string; arabicName: string; dosage: string; strength: string; packageSize: string; barcode: string; description: string; uses: string; sourceId: string; sourceSlug: string; certification: string };
 
 export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProviderId }: { onBack: () => void; onSaved: (message: string) => void; preselectedProviderId?: string }) {
   const { language } = useAppState();
-  const [providers, setProviders] = useState<ProviderOption[]>([]);
-  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState<ProviderOption | undefined>(undefined);
+  const [selectedProduct, setSelectedProduct] = useState<ProductOption | undefined>(undefined);
   const [providerId, setProviderId] = useState(preselectedProviderId ?? '');
   const [productId, setProductId] = useState('');
   const [consumerPrice, setConsumerPrice] = useState('');
   const [discountPercentage, setDiscountPercentage] = useState('0');
   const [stockQuantity, setStockQuantity] = useState('0');
   const [isAvailable, setIsAvailable] = useState(true);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
   const [error, setError] = useState('');
@@ -29,32 +29,28 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
   const textAlign = isArabic ? 'right' : 'left';
 
   useEffect(() => {
+    if (!preselectedProviderId) return;
     let active = true;
-    const load = async () => {
-      setLoading(true); setError('');
+    const loadProvider = async () => {
       try {
         if (!supabase) throw new Error('Supabase is not configured.');
-        const [providerResult, productResult] = await Promise.all([
-          supabase.from('providers').select('id,name,provider_type,status').is('deleted_at', null).order('name', { ascending: true }).limit(1000),
-          supabase.from('products').select('id,name,arabic_name,dosage').order('name', { ascending: true }).limit(1000),
-        ]);
-        if (providerResult.error) throw providerResult.error;
-        if (productResult.error) throw productResult.error;
-        if (!active) return;
-        setProviders((providerResult.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name ?? ''), providerType: String(row.provider_type) as 'store' | 'manufacturer', status: String(row.status) as 'active' | 'inactive' })));
-        setProducts((productResult.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name ?? ''), arabicName: String(row.arabic_name ?? ''), dosage: String(row.dosage ?? '') })));
+        const { data, error: queryError } = await supabase
+          .from('providers')
+          .select('id,name,provider_type,status')
+          .eq('id', preselectedProviderId)
+          .is('deleted_at', null)
+          .maybeSingle();
+        if (queryError) throw queryError;
+        if (!active || !data) return;
+        setSelectedProvider({ id: String(data.id), name: String(data.name ?? ''), providerType: String(data.provider_type) as 'store' | 'manufacturer', status: String(data.status) as 'active' | 'inactive' });
       } catch {
         if (active) setError(isArabic ? 'تعذر تحميل بيانات النموذج.' : 'Unable to load offer form data.');
-      } finally {
-        if (active) setLoading(false);
       }
     };
-    void load();
+    void loadProvider();
     return () => { active = false; };
-  }, [isArabic]);
+  }, [preselectedProviderId, isArabic]);
 
-  const selectedProvider = useMemo(() => providers.find((provider) => provider.id === providerId), [providers, providerId]);
-  const selectedProduct = useMemo(() => products.find((product) => product.id === productId), [products, productId]);
   const pharmacistPrice = useMemo(() => {
     const price = Number(consumerPrice);
     const discount = Number(discountPercentage);
@@ -110,7 +106,58 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
     }
   };
 
-  if (loading) return <View style={[styles.container, { direction: textDirection }]}><Text style={[styles.loading, { textAlign }]}>{t('loadingEllipsis', language)}</Text></View>;
+  const fetchProviderPage = async (offset: number, search: string): Promise<ProviderOption[]> => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    let query = supabase
+      .from('providers')
+      .select('id,name,provider_type,status')
+      .is('deleted_at', null)
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + 24);
+    if (search) {
+      const escaped = search.replace(/([%_])/g, '\\$1');
+      query = query.ilike('name', `%${escaped}%`);
+    }
+    const { data, error: queryError } = await query;
+    if (queryError) throw queryError;
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      providerType: String(row.provider_type) as 'store' | 'manufacturer',
+      status: String(row.status) as 'active' | 'inactive',
+    }));
+  };
+
+  const fetchProductPage = async (offset: number, search: string): Promise<ProductOption[]> => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    let query = supabase
+      .from('products')
+      .select('id,name,arabic_name,dosage,strength,package_size,barcode,description,uses,source_id,source_slug,certification')
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + 24);
+    if (search) {
+      const escaped = search.replace(/([%_])/g, '\\$1');
+      query = query.or(`name.ilike.%${escaped}%,arabic_name.ilike.%${escaped}%,dosage.ilike.%${escaped}%,strength.ilike.%${escaped}%,package_size.ilike.%${escaped}%,barcode.ilike.%${escaped}%,source_id.ilike.%${escaped}%,source_slug.ilike.%${escaped}%`);
+    }
+    const { data, error: queryError } = await query;
+    if (queryError) throw queryError;
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      arabicName: String(row.arabic_name ?? ''),
+      dosage: String(row.dosage ?? ''),
+      strength: String(row.strength ?? ''),
+      packageSize: String(row.package_size ?? ''),
+      barcode: String(row.barcode ?? ''),
+      description: String(row.description ?? ''),
+      uses: String(row.uses ?? ''),
+      sourceId: String(row.source_id ?? ''),
+      sourceSlug: String(row.source_slug ?? ''),
+      certification: String(row.certification ?? ''),
+    }));
+  };
 
   return (
     <KeyboardAvoidingView style={[styles.container, { direction: textDirection }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -123,14 +170,50 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
         {error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{error}</Text> : null}
 
         <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'المورّد *' : 'Provider *'}</Text>
-        {preselectedProviderId ? (
-          <View style={styles.selectedBox}><Text style={[styles.optionName, { textAlign, writingDirection: textDirection }]}>{selectedProvider?.name ?? ''}</Text>{selectedProvider ? <Text style={[styles.optionMeta, { textAlign, writingDirection: textDirection }]}>{selectedProvider.providerType === 'store' ? t('store', language) : t('manufacturer', language)} • {t(selectedProvider.status, language)}</Text> : null}</View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.optionList} contentContainerStyle={{ gap: 8 }}>{providers.map((provider) => <TouchableOpacity key={provider.id} style={[styles.option, providerId === provider.id && styles.optionActive]} onPress={() => setProviderId(provider.id)}><Text style={[styles.optionName, providerId === provider.id && styles.optionNameActive, { writingDirection: textDirection }]}>{provider.name}</Text><Text style={[styles.optionMeta, { writingDirection: textDirection }]}>{provider.providerType === 'store' ? t('store', language) : t('manufacturer', language)} • {t(provider.status, language)}</Text></TouchableOpacity>)}</ScrollView>
-        )}
+        <SearchablePaginatedDropdown<ProviderOption>
+          label={isArabic ? 'المورّد' : 'Provider'}
+          placeholder={isArabic ? 'اختر مورداً' : 'Select a provider'}
+          searchPlaceholder={isArabic ? 'البحث باسم المورّد' : 'Search provider by name'}
+          emptyText={isArabic ? 'لا يوجد مورّدون مطابقة.' : 'No matching providers.'}
+          errorText={isArabic ? 'تعذر تحميل المورّدين.' : 'Unable to load providers.'}
+          retryText={t('retry', language)}
+          loadingText={t('loadingEllipsis', language)}
+          selected={selectedProvider}
+          getOptionTitle={(provider) => provider.name}
+          getOptionDetails={(provider) => `${provider.providerType === 'store' ? t('store', language) : t('manufacturer', language)} • ${t(provider.status, language)}`}
+          fetchPage={fetchProviderPage}
+          onSelect={(provider) => { setSelectedProvider(provider); setProviderId(provider.id); }}
+          disabled={Boolean(preselectedProviderId)}
+          isArabic={isArabic}
+        />
 
         <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'المنتج *' : 'Product *'}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.optionList} contentContainerStyle={{ gap: 8 }}>{products.map((product) => <TouchableOpacity key={product.id} style={[styles.option, productId === product.id && styles.optionActive]} onPress={() => setProductId(product.id)}><Text style={[styles.optionName, productId === product.id && styles.optionNameActive, { writingDirection: textDirection }]}>{isArabic && product.arabicName ? product.arabicName : product.name}</Text>{product.dosage ? <Text style={[styles.optionMeta, { writingDirection: textDirection }]}>{product.dosage}</Text> : null}</TouchableOpacity>)}</ScrollView>
+        <SearchablePaginatedDropdown<ProductOption>
+          label={isArabic ? 'المنتج' : 'Product'}
+          placeholder={isArabic ? 'اختر منتجاً' : 'Select a product'}
+          searchPlaceholder={isArabic ? 'البحث بالاسم أو الجرعة أو الباركود' : 'Search name, dosage or barcode'}
+          emptyText={isArabic ? 'لا توجد منتجات مطابقة.' : 'No matching products.'}
+          errorText={isArabic ? 'تعذر تحميل المنتجات.' : 'Unable to load products.'}
+          retryText={t('retry', language)}
+          loadingText={t('loadingEllipsis', language)}
+          selected={selectedProduct}
+          getOptionTitle={(product) => isArabic && product.arabicName ? product.arabicName : product.name}
+          getOptionDetails={(product) => [
+            !isArabic && product.arabicName ? product.arabicName : '',
+            product.dosage ? `${isArabic ? 'الجرعة' : 'Dosage'}: ${product.dosage}` : '',
+            product.strength ? `${isArabic ? 'القوة' : 'Strength'}: ${product.strength}` : '',
+            product.packageSize ? `${isArabic ? 'حجم العبوة' : 'Package'}: ${product.packageSize}` : '',
+            product.barcode ? `${isArabic ? 'الباركود' : 'Barcode'}: ${product.barcode}` : '',
+            product.description ? `${isArabic ? 'الوصف' : 'Description'}: ${product.description}` : '',
+            product.uses ? `${isArabic ? 'الاستخدامات' : 'Uses'}: ${product.uses}` : '',
+            product.sourceId ? `${isArabic ? 'معرّف المصدر' : 'Source ID'}: ${product.sourceId}` : '',
+            product.sourceSlug ? `${isArabic ? 'رمز المصدر' : 'Source slug'}: ${product.sourceSlug}` : '',
+            product.certification ? `${isArabic ? 'الشهادة' : 'Certification'}: ${product.certification}` : '',
+          ].filter(Boolean).join(' • ')}
+          fetchPage={fetchProductPage}
+          onSelect={(product) => { setSelectedProduct(product); setProductId(product.id); }}
+          isArabic={isArabic}
+        />
 
         <Field isArabic={isArabic} label={t('consumerPriceRequired', language)} value={consumerPrice} onChangeText={setConsumerPrice} numeric />
         <Field isArabic={isArabic} label={t('discountRequired', language)} value={discountPercentage} onChangeText={setDiscountPercentage} numeric />
