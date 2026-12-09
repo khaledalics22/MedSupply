@@ -56,6 +56,7 @@ export default function AdminOrdersLayout({
   initialStatuses,
   initialStartDate,
   initialEndDate,
+  initialSearch,
   onFiltersChange,
 }: {
   onBack: () => void;
@@ -64,7 +65,8 @@ export default function AdminOrdersLayout({
   initialStatuses?: OrderStatus[];
   initialStartDate?: string;
   initialEndDate?: string;
-  onFiltersChange?: (statuses: OrderStatus[], startDate: string, endDate: string) => void;
+  initialSearch?: string;
+  onFiltersChange?: (statuses: OrderStatus[], startDate: string, endDate: string, search: string) => void;
 }) {
   const { language } = useAppState();
   const isArabic = language === 'ar';
@@ -77,6 +79,8 @@ export default function AdminOrdersLayout({
   );
   const [startDate, setStartDate] = useState(initialStartDate ?? defaultRange.start);
   const [endDate, setEndDate] = useState(initialEndDate ?? defaultRange.end);
+  const [searchQuery, setSearchQuery] = useState(initialSearch ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState((initialSearch ?? '').trim());
   const [dateError, setDateError] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -90,7 +94,7 @@ export default function AdminOrdersLayout({
   const PAGE_SIZE = 25;
 
   const notifyFilterChange = (statuses: OrderStatus[], nextStart: string, nextEnd: string) => {
-    onFiltersChange?.(statuses, nextStart, nextEnd);
+    onFiltersChange?.(statuses, nextStart, nextEnd, searchQuery);
   };
 
   useEffect(() => {
@@ -117,6 +121,7 @@ export default function AdminOrdersLayout({
       if (offset === 0) setLoading(true); else setLoadingMore(true);
       setError('');
       let queryStage = 'orders';
+      let matchingOrderIds: string[] = [];
       try {
         if (!supabase) throw new Error('Supabase is not configured.');
         let request = supabase
@@ -128,6 +133,7 @@ export default function AdminOrdersLayout({
           .order('id', { ascending: true })
           .range(offset, offset + PAGE_SIZE - 1);
         if (statusFilters.length > 0) request = request.in('status', statusFilters);
+        if (matchingOrderIds.length > 0) request = request.in('id', matchingOrderIds);
 
         const { data, error: queryError } = await request;
         if (queryError) throw queryError;
@@ -254,7 +260,7 @@ export default function AdminOrdersLayout({
     };
     void load();
     return () => { active = false; };
-  }, [statusFilters, startDate, endDate, offset, refreshVersion, isArabic]);
+  }, [statusFilters, startDate, endDate, debouncedSearch, offset, refreshVersion, isArabic]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore || dateError) return;
@@ -294,12 +300,50 @@ export default function AdminOrdersLayout({
     notifyFilterChange(statusFilters, startDate, value);
   };
 
+  const updateSearch = (value: string) => {
+    setSearchQuery(value);
+    setOffset(0);
+    notifyFilterChange(statusFilters, startDate, endDate);
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = searchQuery.trim();
+      setDebouncedSearch((current) => {
+        if (current !== next) setOffset(0);
+        return next;
+      });
+      onFiltersChange?.(statusFilters, startDate, endDate, searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   return (
     <View style={[styles.container, { direction: textDirection }]}> 
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
         <Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderManagement', language)}</Text>
         <View style={styles.headerSpace} />
+      </View>
+      <View style={styles.searchRow}>
+        <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+          <Ionicons name="search" size={20} color="#718096" />
+          <TextInput
+            value={searchQuery}
+            onChangeText={(value) => {
+              setSearchQuery(value);
+              if (!value.trim()) {
+                setDebouncedSearch('');
+                setOffset(0);
+                onFiltersChange?.(statusFilters, startDate, endDate, '');
+              }
+            }}
+            placeholder={t('searchOrderProviderOrProduct' as never, language)}
+            placeholderTextColor="#94A3B8"
+            style={[styles.searchInput, { textAlign, writingDirection: textDirection }]}
+          />
+          {searchQuery ? <TouchableOpacity onPress={() => { setSearchQuery(''); setDebouncedSearch(''); setOffset(0); onFiltersChange?.(statusFilters, startDate, endDate, ''); }} accessibilityLabel={t('clear', language)}><Ionicons name="close-circle" size={20} color="#94A3B8" /></TouchableOpacity> : null}
+        </View>
       </View>
       <View style={styles.searchRow}>
         <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
