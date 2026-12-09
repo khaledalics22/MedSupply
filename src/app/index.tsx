@@ -46,6 +46,7 @@ import AdminOffersManagementLayout from './layouts/admin_offers_management_layou
 import ProviderManagementLayout from './layouts/provider_management_layout';
 import ProviderFormLayout from './layouts/provider_form_layout';
 import ProviderDetailsLayout from './layouts/provider_details_layout';
+import AdminOfferFormLayout from './layouts/admin_offer_form_layout';
 
 function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
@@ -336,7 +337,7 @@ function RoleBasedApp() {
 
 function AdminApp() {
   const { language } = useAppState();
-  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
   const [selectedFactoryId, setSelectedFactoryId] = useState<string | null>(null);
@@ -356,6 +357,8 @@ function AdminApp() {
   const [storeListRefresh, setStoreListRefresh] = useState(0);
   const [manufacturerListRefresh, setManufacturerListRefresh] = useState(0);
   const [providerDetailsOrigin, setProviderDetailsOrigin] = useState<'provider-management' | 'offers'>('provider-management');
+  const [offerFormOrigin, setOfferFormOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
+  const [offerFormProviderId, setOfferFormProviderId] = useState<string | undefined>(undefined);
 
   const openStoreForm = (storeId?: string) => { setEditingStoreId(storeId); setScreen('store-form'); };
   const openManufacturerForm = (factoryId?: string) => { setEditingFactoryId(factoryId); setScreen('manufacturer-form'); };
@@ -376,6 +379,7 @@ function AdminApp() {
       if (screen === 'pharmacist-list') { setScreen('dashboard'); return true; }
       if (screen === 'pharmacist-detail') { setScreen('pharmacist-list'); return true; }
       if (screen === 'admin-profile') { setScreen('dashboard'); return true; }
+      if (screen === 'offer-form') { setScreen(offerFormOrigin); return true; }
       return true;
     });
 
@@ -422,6 +426,14 @@ function AdminApp() {
       providerId={selectedProviderId}
       onBack={() => setScreen(providerDetailsOrigin === 'offers' ? 'admin-offers' : 'provider-management')}
       onEdit={(providerId) => { setEditingProviderId(providerId); setScreen('provider-form'); }}
+      onAddOffer={(providerId) => { setOfferFormOrigin('provider-details'); setOfferFormProviderId(providerId); setScreen('offer-form'); }}
+    />;
+  }
+  if (screen === 'offer-form') {
+    return <AdminOfferFormLayout
+      preselectedProviderId={offerFormProviderId}
+      onBack={() => setScreen(offerFormOrigin)}
+      onSaved={() => setScreen(offerFormOrigin)}
     />;
   }
 
@@ -436,6 +448,7 @@ function AdminApp() {
     return <AdminOffersManagementLayout
       onBack={() => setScreen('dashboard')}
       onProviderSelected={(providerId) => { setProviderDetailsOrigin('offers'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
+      onAddOffer={() => { setOfferFormOrigin('admin-offers'); setOfferFormProviderId(undefined); setScreen('offer-form'); }}
     />;
   }
 

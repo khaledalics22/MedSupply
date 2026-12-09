@@ -25,7 +25,7 @@ function relationRow(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown> | undefined;
 }
 
-export default function AdminOffersManagementLayout({ onBack, onProviderSelected }: { onBack: () => void; onProviderSelected: (providerId: string) => void }) {
+export default function AdminOffersManagementLayout({ onBack, onProviderSelected, onAddOffer }: { onBack: () => void; onProviderSelected: (providerId: string) => void; onAddOffer: () => void }) {
   const { language } = useAppState();
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,7 +110,9 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
         <Text style={[styles.title, { textAlign }]}>{isArabic ? 'إدارة العروض' : 'Offers Management'}</Text>
-        <View style={styles.headerSpace} />
+        <TouchableOpacity style={styles.addButton} onPress={onAddOffer} accessibilityLabel={isArabic ? 'إضافة عرض' : 'Add Offer'}>
+          <Ionicons name="add" size={22} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
 
       {loading ? (

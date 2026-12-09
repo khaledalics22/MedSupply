@@ -23,4 +23,5 @@ export default StyleSheet.create({
   retryButton: { marginTop: 12, borderRadius: 10, backgroundColor: '#EAF4FF', paddingHorizontal: 14, paddingVertical: 8 },
   retryText: { color: '#208AEF', fontWeight: '900' },
   providerName: { color: '#208AEF', fontSize: 12, marginTop: 4, fontWeight: '800' },
+  addButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
 });

@@ -17,7 +17,7 @@ type Offer = {
   isAvailable: boolean;
 };
 
-export default function ProviderDetailsLayout({ providerId, onBack, onEdit }: { providerId: string; onBack: () => void; onEdit: (providerId: string) => void }) {
+export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAddOffer }: { providerId: string; onBack: () => void; onEdit: (providerId: string) => void; onAddOffer: (providerId: string) => void }) {
   const { language } = useAppState();
   const [provider, setProvider] = useState<Record<string, unknown> | null>(null);
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -121,6 +121,7 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit }: { 
         <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           <TouchableOpacity style={styles.editAction} onPress={() => onEdit(providerId)}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{isArabic ? 'تعديل المورّد' : 'Edit Provider'}</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.statusAction, status === 'active' ? styles.deactivateAction : styles.activateAction]} onPress={() => setConfirmStatus(true)}><Ionicons name={status === 'active' ? 'pause-circle-outline' : 'checkmark-circle-outline'} size={18} color={status === 'active' ? '#B45309' : '#16794A'} /><Text style={[styles.statusActionText, status === 'active' ? styles.deactivateText : styles.activateText]}>{status === 'active' ? t('deactivate', language) : t('activate', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.editAction} onPress={() => onAddOffer(providerId)}><Ionicons name="add-circle-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{isArabic ? 'إضافة عرض' : 'Add Offer'}</Text></TouchableOpacity>
         </View>
 
         <View style={styles.section}><Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'المنتجات المرتبطه' : 'Associated Products'}</Text>{associatedProducts.length === 0 ? <Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'لا توجد منتجات مرتبطة.' : 'No associated products.'}</Text> : associatedProducts.map((offer) => <View key={offer.productId} style={styles.productRow}><Ionicons name="cube-outline" size={20} color="#208AEF" /><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{offer.productName}</Text></View>)}</View>
