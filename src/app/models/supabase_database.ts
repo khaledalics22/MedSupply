@@ -635,7 +635,7 @@ export class SupabaseProviderDatabase {
   async getStoreDeliveryCoverage(storeId: string): Promise<DeliveryCoverage[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('store_delivery_areas').select('governorate_id,city_id,area_id').eq('store_id', storeId);
+    const { data, error } = await client.from('provider_delivery_areas').select('governorate_id,city_id,area_id').eq('provider_id', storeId);
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapCoverageRows(data ?? []);
   }
@@ -643,7 +643,7 @@ export class SupabaseProviderDatabase {
   async getManufacturerDeliveryCoverage(manufacturerId: string): Promise<DeliveryCoverage[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('manufacturer_delivery_areas').select('governorate_id,city_id,area_id').eq('manufacturer_id', manufacturerId);
+    const { data, error } = await client.from('provider_delivery_areas').select('governorate_id,city_id,area_id').eq('provider_id', manufacturerId);
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapCoverageRows(data ?? []);
   }

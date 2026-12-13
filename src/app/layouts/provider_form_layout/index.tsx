@@ -2,9 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
+import DeliveryCoverageSection from '../../components/delivery_coverage_section';
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { iocContainer } from '../../models/ioc_container';
+import type { DeliveryCoverage } from '../../models/data_types';
 import styles from './styles';
 
 export default function ProviderFormLayout({ providerId, onBack, onSaved }: { providerId?: string; onBack: () => void; onSaved: (message: string) => void }) {
@@ -19,10 +22,12 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
   const [minimumOrderValue, setMinimumOrderValue] = useState('0.00');
   const [rating, setRating] = useState('');
   const [certification, setCertification] = useState('');
+  const [deliveryCoverage, setDeliveryCoverage] = useState<DeliveryCoverage[]>([]);
   const [loading, setLoading] = useState(Boolean(providerId));
   const [saving, setSaving] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
   const [error, setError] = useState('');
+  const [coverageLoading, setCoverageLoading] = useState(false);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -40,10 +45,16 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
         setName(String(data.name ?? '')); setPhone(String(data.phone ?? '')); setEmail(data.email == null ? '' : String(data.email));
         setContactPerson(String(data.contact_person ?? '')); setDescription(String(data.description ?? '')); setImageUrl(String(data.image_url ?? ''));
         setMinimumOrderValue(Number(data.minimum_order_value ?? 0).toFixed(2)); setRating(data.rating == null ? '' : String(data.rating)); setCertification(String(data.certification ?? ''));
+        setCoverageLoading(true);
+        const coverage = String(data.provider_type) === 'store'
+          ? await iocContainer.getDatabase().getStoreDeliveryCoverageAsync(providerId)
+          : await iocContainer.getDatabase().getManufacturerDeliveryCoverageAsync(providerId);
+        if (!active) return;
+        setDeliveryCoverage(coverage);
       } catch {
         if (active) setError(isArabic ? 'تعذر تحميل المورّد.' : 'Unable to load provider.');
       } finally {
-        if (active) setLoading(false);
+        if (active) { setCoverageLoading(false); setLoading(false); }
       }
     };
     void load();
@@ -58,6 +69,8 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
     const minimum = Number(minimumOrderValue);
     if (!Number.isFinite(minimum) || minimum < 0) return t('minimumOrderValidNumber', language);
     if (providerType === 'store' && rating.trim()) { const value = Number(rating); if (!Number.isFinite(value) || value < 0 || value > 5) return isArabic ? 'التقييم يجب أن يكون بين 0 و 5.' : 'Rating must be from 0 to 5.'; }
+    if (coverageLoading) return isArabic ? 'جارٍ تحميل نطاقات التوصيل.' : 'Delivery coverage is still loading.';
+    if (deliveryCoverage.length === 0) return t('deliveryCoverageRequired', language);
     return '';
   };
 
@@ -77,6 +90,16 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
         if (providerType === 'manufacturer') changes.certification = certification.trim() || null;
         const { error: rpcError } = await supabase.rpc('update_provider', { p_provider_id: providerId, p_changes: changes });
         if (rpcError) throw rpcError;
+        const coveragePayload = deliveryCoverage.map((item) => ({
+          governorate_id: item.governorateId,
+          city_id: item.cityId ?? null,
+          area_id: item.areaId ?? null,
+        }));
+        const { error: coverageError } = await supabase.rpc('replace_provider_delivery_areas', {
+          p_provider_id: providerId,
+          p_areas: coveragePayload,
+        });
+        if (coverageError) throw coverageError;
         onSaved(isArabic ? 'تم تحديث المورّد بنجاح.' : 'Provider updated successfully.');
       } else {
         const input = {
@@ -85,8 +108,21 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
           minimum_order_value: Number(minimumOrderValue), rating: providerType === 'store' && rating.trim() ? Number(rating) : null,
           certification: providerType === 'manufacturer' && certification.trim() ? certification.trim() : null,
         };
-        const { error: rpcError } = await supabase.rpc('create_provider', { p_input: input });
+        const { data: createdProvider, error: rpcError } = await supabase.rpc('create_provider', { p_input: input });
         if (rpcError) throw rpcError;
+        const created = Array.isArray(createdProvider) ? createdProvider[0] as Record<string, unknown> | undefined : createdProvider as Record<string, unknown> | null;
+        const createdProviderId = created?.id ? String(created.id) : '';
+        if (!createdProviderId) throw new Error('Supabase did not return the created provider ID.');
+        const coveragePayload = deliveryCoverage.map((item) => ({
+          governorate_id: item.governorateId,
+          city_id: item.cityId ?? null,
+          area_id: item.areaId ?? null,
+        }));
+        const { error: coverageError } = await supabase.rpc('replace_provider_delivery_areas', {
+          p_provider_id: createdProviderId,
+          p_areas: coveragePayload,
+        });
+        if (coverageError) throw coverageError;
         onSaved(isArabic ? 'تمت إضافة المورّد بنجاح.' : 'Provider added successfully.');
       }
     } catch {
@@ -117,6 +153,7 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
         <Field isArabic={isArabic} label={isArabic ? 'رابط الصورة' : 'Image URL'} value={imageUrl} onChangeText={setImageUrl} />
         <Field isArabic={isArabic} label={t('minimumOrderValueEGPRequired', language)} value={minimumOrderValue} onChangeText={setMinimumOrderValue} numeric />
         {providerType === 'store' ? <Field isArabic={isArabic} label={isArabic ? 'التقييم' : 'Rating'} value={rating} onChangeText={setRating} numeric /> : <Field isArabic={isArabic} label={isArabic ? 'الشهادة' : 'Certification'} value={certification} onChangeText={setCertification} />}
+        <DeliveryCoverageSection language={language} value={deliveryCoverage} onChange={(coverage) => { setDeliveryCoverage(coverage); setError(''); }} />
         <TouchableOpacity style={styles.saveButton} disabled={saving} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }}><Text style={styles.saveText}>{saving ? t('saving', language) : providerId ? t('saveChanges', language) : (isArabic ? 'إضافة المورّد' : 'Add Provider')}</Text></TouchableOpacity>
       </ScrollView>
       <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{providerId ? (isArabic ? 'حفظ تغييرات المورّد؟' : 'Save provider changes?') : (isArabic ? 'إضافة المورّد؟' : 'Add provider?')}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save} disabled={saving}><Text style={styles.confirmText}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
