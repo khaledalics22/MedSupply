@@ -195,12 +195,20 @@ function AppContent() {
 
     if (tab === 'orders') return <OrdersLayout language={language} onBack={() => setTab('home')} />;
 
+    if (showFavorites) {
+      return <FavoritesLayout
+        language={language}
+        onBack={() => setShowFavorites(false)}
+        onProductSelected={setSelectedProductId}
+      />;
+    }
+
     const showProfile = tab === 'profile' && !showCart && !showCheckout && !showNotifications && !selectedProductId && !selectedItem && !selectedSpecialtyId && !selectedCategory;
 
     return showProfile ? <ProfileLayout language={language} onBack={() => setTab('home')} onFavorites={() => setShowFavorites(true)} /> : null;
   };
 
-  const showTabBar = !showCart && !showNotifications && !showCheckout && !showFavorites && !selectedProductId && !selectedItem && !selectedSpecialtyId && !selectedCategory;
+  const showTabBar = !showCart && !showNotifications && !showCheckout && !selectedProductId && !selectedItem && !selectedSpecialtyId && !selectedCategory;
   const showGlobalCart = tab !== 'profile' && !showFavorites && !showCart && !showCheckout && !showNotifications;
   const handleDoubleBack = useDoubleBackToExit(`${tab}:${showCart}:${showCheckout}:${showNotifications}:${showFavorites}:${selectedCategory}:${selectedItem?.id}:${selectedSpecialtyId}:${selectedProductId}`, language);
 
@@ -239,7 +247,7 @@ function AppContent() {
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <View style={styles.content}>{renderContent()}</View>
-      {showTabBar && <NavBar active={tab} language={language} onChange={(nextTab) => setTab(nextTab)} onLayoutHeight={setTabBarHeight} />}
+      {showTabBar && <NavBar active={tab} language={language} onChange={(nextTab) => { setShowFavorites(false); setTab(nextTab); }} onLayoutHeight={setTabBarHeight} />}
       {showGlobalCart && (
         <TouchableOpacity
           activeOpacity={0.85}

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import type { Order, OrderLineSnapshot } from '../../models/data_types';
@@ -22,6 +22,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
+  const actionInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -50,7 +51,15 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   if (!order) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderNotFound', language)}</Text></View></View>;
 
   const submitAction = async () => {
-    if (!actionType || submitting) return;
+    if (!actionType || submitting || actionInFlightRef.current) return;
+    if (actionType === 'approve' && order.status !== 'pending') {
+      setActionError(`Only pending orders can be confirmed (current status: ${order.status})`);
+      return;
+    }
+    if (actionType === 'complete' && order.status !== 'confirmed') {
+      setActionError(`Only confirmed orders can be completed (current status: ${order.status})`);
+      return;
+    }
     if (actionType === 'reject') {
       const trimmedReason = rejectionReason.trim();
       if (!trimmedReason) {
@@ -62,6 +71,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
         return;
       }
     }
+    actionInFlightRef.current = true;
     setSubmitting(true);
     setActionError('');
     setActionFeedback('');
@@ -74,14 +84,16 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
           : await completeOrder(order.id);
       if (!result.success) {
         console.warn('[AdminOrderDetail] Order action failed', result.errors);
-        setActionError(result.errors.join('\n') || t('unableLoadOrderFallback', language));
+        const invalidTransition = result.errors.some((message) => message.startsWith('Only pending orders') || message.startsWith('Only confirmed orders') || message.startsWith('Unable to verify'));
+        setActionError(invalidTransition
+          ? selectedAction === 'approve' ? t('unableApproveOrder', language) : selectedAction === 'complete' ? t('unableCompleteOrder', language) : t('unableLoadOrderFallback', language)
+          : result.errors.join('\n') || t('unableLoadOrderFallback', language));
         return;
       }
-      setActionType(null);
-      setRejectionReason('');
-      setActionFeedback(selectedAction === 'approve' ? t('orderApprovedSuccess', language) : selectedAction === 'reject' ? t('orderRejectedSuccess', language) : t('orderCompletedSuccess', language));
+      if (result.refreshError) setActionError(t('unableLoadOrdersFallback', language));
       setRefreshVersion((value) => value + 1);
     } finally {
+      actionInFlightRef.current = false;
       setSubmitting(false);
     }
   };

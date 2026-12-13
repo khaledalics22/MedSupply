@@ -451,6 +451,8 @@ export default function OrdersLayout({
         data={filtered}
         keyExtractor={(item: Order) => item.id}
         contentContainerStyle={styles.list}
+        refreshing={ordersLoading}
+        onRefresh={() => void refreshOrders()}
         ListEmptyComponent={
           <Text
             style={[

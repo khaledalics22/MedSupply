@@ -28,9 +28,9 @@ type AppStateContextValue = {
   createOrder: () => Promise<{ success: boolean; issues: CheckoutValidationIssue[]; orderId?: string }>;
   favoriteStores: string[];
   toggleFavoriteStore: (storeId: string) => void;
-  approveOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
-  rejectOrder: (orderId: string, reason: string) => Promise<{ success: boolean; errors: string[] }>;
-  completeOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
+  approveOrder: (orderId: string) => Promise<{ success: boolean; errors: string[]; refreshError?: string }>;
+  rejectOrder: (orderId: string, reason: string) => Promise<{ success: boolean; errors: string[]; refreshError?: string }>;
+  completeOrder: (orderId: string) => Promise<{ success: boolean; errors: string[]; refreshError?: string }>;
   cancelOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
   reorderOrder: (orderId: string) => Promise<{
     added: Array<{ productName: string; quantity: number }>;
@@ -41,6 +41,7 @@ type AppStateContextValue = {
   toggleFavoriteProduct: (productId: string) => void;
   isFavoriteProduct: (productId: string) => boolean;
   cartMutating: boolean;
+  adminOrdersRefreshVersion: number;
 };
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
@@ -65,6 +66,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<string[]>([]);
+  const [adminOrdersRefreshVersion, setAdminOrdersRefreshVersion] = useState(0);
 
   const orderRequestKeyRef = useRef<string | null>(null);
   const orderRequestFingerprintRef = useRef<string | null>(null);
@@ -311,23 +313,48 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const approveOrder = async (orderId: string): Promise<{ success: boolean; errors: string[] }> => {
+  const approveOrder = async (orderId: string): Promise<{ success: boolean; errors: string[]; refreshError?: string }> => {
+    const existing = orders.find((item) => item.id === orderId);
+    if (existing && existing.status !== 'pending') {
+      return { success: false, errors: [`Only pending orders can be confirmed (current status: ${existing.status})`] };
+    }
+    if (!existing) {
+      try {
+        const persisted = await iocContainer.getDatabase().getOrderByIdAsync(orderId);
+        if (!persisted) return { success: false, errors: ['Unable to verify the current order status.'] };
+        if (persisted.status !== 'pending') {
+          return { success: false, errors: [`Only pending orders can be confirmed (current status: ${persisted.status})`] };
+        }
+      } catch (caught) {
+        return { success: false, errors: [caught instanceof Error ? caught.message : 'Unable to verify the current order status.'] };
+      }
+    }
     try {
       const result = await iocContainer.getDatabase().approveOrderAsync(orderId);
+      setAdminOrdersRefreshVersion((value) => value + 1);
+      let refreshError: string | undefined;
+      const persistedTimestamp = result.confirmedAt;
       setOrders((previous) => previous.map((item) => item.id === result.orderId
-        ? { ...item, status: 'confirmed', confirmedAt: new Date().toISOString() }
+        ? { ...item, status: 'confirmed', ...(persistedTimestamp ? { confirmedAt: persistedTimestamp } : {}) }
         : item));
-      if (user?.id && user.role === 'pharmacist') {
-        const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
-        setOrders(persisted);
+      try {
+        if (user?.id && user.role === 'pharmacist') {
+          const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
+          setOrders(persisted);
+        } else if (user?.role === 'admin') {
+          const persisted = await iocContainer.getDatabase().getAllOrdersAsync();
+          setOrders(persisted);
+        }
+      } catch (caught) {
+        refreshError = caught instanceof Error ? caught.message : 'Unable to refresh the order list.';
       }
-      return { success: true, errors: [] };
+      return { success: true, errors: [], ...(refreshError ? { refreshError } : {}) };
     } catch (caught) {
       return { success: false, errors: [caught instanceof Error ? caught.message : 'Unable to approve order.'] };
     }
   };
 
-  const rejectOrder = async (orderId: string, reason: string): Promise<{ success: boolean; errors: string[] }> => {
+  const rejectOrder = async (orderId: string, reason: string): Promise<{ success: boolean; errors: string[]; refreshError?: string }> => {
     try {
       const trimmedReason = reason.trim();
       if (!trimmedReason) return { success: false, errors: ['A rejection reason is required'] };
@@ -350,17 +377,42 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const completeOrder = async (orderId: string): Promise<{ success: boolean; errors: string[] }> => {
+  const completeOrder = async (orderId: string): Promise<{ success: boolean; errors: string[]; refreshError?: string }> => {
+    const existing = orders.find((item) => item.id === orderId);
+    if (existing && existing.status !== 'confirmed') {
+      return { success: false, errors: [`Only confirmed orders can be completed (current status: ${existing.status})`] };
+    }
+    if (!existing) {
+      try {
+        const persisted = await iocContainer.getDatabase().getOrderByIdAsync(orderId);
+        if (!persisted) return { success: false, errors: ['Unable to verify the current order status.'] };
+        if (persisted.status !== 'confirmed') {
+          return { success: false, errors: [`Only confirmed orders can be completed (current status: ${persisted.status})`] };
+        }
+      } catch (caught) {
+        return { success: false, errors: [caught instanceof Error ? caught.message : 'Unable to verify the current order status.'] };
+      }
+    }
     try {
       const result = await iocContainer.getDatabase().completeOrderAsync(orderId);
+      setAdminOrdersRefreshVersion((value) => value + 1);
+      let refreshError: string | undefined;
+      const persistedTimestamp = result.completedAt;
       setOrders((previous) => previous.map((item) => item.id === result.orderId
-        ? { ...item, status: 'completed', completedAt: new Date().toISOString() }
+        ? { ...item, status: 'completed', ...(persistedTimestamp ? { completedAt: persistedTimestamp } : {}) }
         : item));
-      if (user?.id && user.role === 'pharmacist') {
-        const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
-        setOrders(persisted);
+      try {
+        if (user?.id && user.role === 'pharmacist') {
+          const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
+          setOrders(persisted);
+        } else if (user?.role === 'admin') {
+          const persisted = await iocContainer.getDatabase().getAllOrdersAsync();
+          setOrders(persisted);
+        }
+      } catch (caught) {
+        refreshError = caught instanceof Error ? caught.message : 'Unable to refresh the order list.';
       }
-      return { success: true, errors: [] };
+      return { success: true, errors: [], ...(refreshError ? { refreshError } : {}) };
     } catch (caught) {
       return { success: false, errors: [caught instanceof Error ? caught.message : 'Unable to complete order.'] };
     }
@@ -479,8 +531,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
     }, createOrder, approveOrder, rejectOrder, completeOrder, cancelOrder, favoriteStores, toggleFavoriteStore, reorderOrder,
     favoriteProducts, toggleFavoriteProduct, isFavoriteProduct: (productId) => favoriteProducts.includes(productId),
-    cartMutating,
-  }), [language, cart, cartCount, cartTotal, notifications, unreadNotifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating]);
+    cartMutating, adminOrdersRefreshVersion,
+  }), [language, cart, cartCount, cartTotal, notifications, unreadNotifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating, adminOrdersRefreshVersion]);
 
   useEffect(() => {
     void AsyncStorage.getItem('medsupply.language').then((stored) => {

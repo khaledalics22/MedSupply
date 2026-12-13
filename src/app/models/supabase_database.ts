@@ -223,7 +223,21 @@ export class SupabaseProviderDatabase {
     const rejectionReason = expectedStatus === 'rejected' && typeof rejectionReasonValue === 'string'
       ? rejectionReasonValue.trim()
       : undefined;
-    return { orderId, status: expectedStatus, ...(rejectionReason ? { rejectionReason } : {}) };
+    const confirmedAtValue = result.confirmed_at;
+    const completedAtValue = result.completed_at;
+    const confirmedAt = expectedStatus === 'confirmed' && typeof confirmedAtValue === 'string'
+      ? confirmedAtValue
+      : undefined;
+    const completedAt = expectedStatus === 'completed' && typeof completedAtValue === 'string'
+      ? completedAtValue
+      : undefined;
+    return {
+      orderId,
+      status: expectedStatus,
+      ...(rejectionReason ? { rejectionReason } : {}),
+      ...(confirmedAt ? { confirmedAt } : {}),
+      ...(completedAt ? { completedAt } : {}),
+    };
   }
 
   async getProductsByStore(storeId: string): Promise<Product[]> {

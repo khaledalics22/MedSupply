@@ -244,6 +244,8 @@ export interface OrderActionResult {
   orderId: string;
   status: 'confirmed' | 'rejected' | 'completed' | 'cancelled';
   rejectionReason?: string;
+  confirmedAt?: string;
+  completedAt?: string;
 }
 
 export type DeliveryCoverage = {

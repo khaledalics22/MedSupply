@@ -68,7 +68,7 @@ export default function AdminOrdersLayout({
   initialSearch?: string;
   onFiltersChange?: (statuses: OrderStatus[], startDate: string, endDate: string, search: string) => void;
 }) {
-  const { language } = useAppState();
+  const { language, adminOrdersRefreshVersion } = useAppState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -260,7 +260,7 @@ export default function AdminOrdersLayout({
     };
     void load();
     return () => { active = false; };
-  }, [statusFilters, startDate, endDate, debouncedSearch, offset, refreshVersion, isArabic]);
+  }, [statusFilters, startDate, endDate, debouncedSearch, offset, refreshVersion, adminOrdersRefreshVersion, isArabic]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore || dateError) return;
