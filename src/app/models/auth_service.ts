@@ -1,4 +1,4 @@
-import { supabase } from '../../lib/supabase';
+import { clearSupabaseSession, supabase } from '../../lib/supabase';
 import type { PasswordChangeInput, ProfileUpdateInput, RegistrationInput, SessionRestoreResult, User } from './auth';
 import { AuthenticationError, AuthSessionInvalidError, ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError, RegistrationError } from './auth';
 import * as ExpoFileSystem from 'expo-file-system/legacy';
@@ -219,9 +219,9 @@ export class AuthService {
         await getAuthorizedProfile();
       } catch (caught) {
         if (caught instanceof ProfileAccountStatusError && caught.status === 'pending') {
-          await supabase.auth.signOut();
+          await clearSupabaseSession('local');
         } else if (caught instanceof ProfileMissingError) {
-          await supabase.auth.signOut();
+          await clearSupabaseSession('local');
           throw caught;
         } else {
           throw caught;
@@ -274,7 +274,7 @@ export class AuthService {
       }
       if (caught instanceof AuthSessionInvalidError) {
         authDiag('confirmed invalid session during login; signing out', { reason: caught.message });
-        await supabase.auth.signOut();
+        await clearSupabaseSession('local');
         throw caught;
       }
       authDiag('login profile unknown failure; session preserved', { reason: caught instanceof Error ? caught.message : 'unknown' });
@@ -297,7 +297,7 @@ export class AuthService {
       const confirmedInvalid = code.includes('session') || code.includes('jwt') || code.includes('refresh');
       if (confirmedInvalid) {
         authDiag('confirmed invalid session from getSession', { errorCode: error.code });
-        await supabase.auth.signOut();
+        await clearSupabaseSession('local');
         return { kind: 'invalid-session', message: 'Your session has expired. Please sign in again.' };
       }
       return { kind: 'profile-error', message: 'Session status could not be refreshed temporarily. Please retry.' };
@@ -312,12 +312,12 @@ export class AuthService {
     } catch (caught) {
       if (isInvalidRefreshTokenError(caught)) {
         authDiag('confirmed invalid refresh token during restore');
-        await supabase.auth.signOut();
+        await clearSupabaseSession('local');
         return { kind: 'invalid-session', message: 'Your session has expired. Please sign in again.' };
       }
       if (caught instanceof AuthSessionInvalidError) {
         authDiag('confirmed invalid session during profile restore', { reason: caught.message });
-        await supabase.auth.signOut();
+        await clearSupabaseSession('local');
         return { kind: 'invalid-session', message: caught.message };
       }
       if (caught instanceof ProfileMissingError) {
@@ -340,7 +340,7 @@ export class AuthService {
   async logout(): Promise<void> {
     authDiag('explicit logout requested');
     if (!supabase) return;
-    await supabase.auth.signOut();
+    await clearSupabaseSession('global');
     authDiag('explicit logout completed');
   }
 

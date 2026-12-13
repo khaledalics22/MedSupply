@@ -52,6 +52,7 @@ function createSupabaseClient(): SupabaseClient {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
+      storageKey: supabaseStorageKey,
       storage: supabaseStorage,
     },
   });
@@ -69,6 +70,13 @@ function logNativeStorageFailure(operation: 'get' | 'set' | 'remove', caught: un
     operation,
     reason: caught instanceof Error ? caught.message : 'unknown',
   });
+}
+
+const supabaseProjectRef = parsedSupabaseUrl(supabaseUrl).hostname.split('.')[0];
+export const supabaseStorageKey = `sb-${supabaseProjectRef}-auth-token`;
+
+function parsedSupabaseUrl(url: string): URL {
+  return new URL(url);
 }
 
 const supabaseStorage = {
@@ -156,5 +164,26 @@ export async function checkSupabaseConnection(): Promise<SupabaseConnectionResul
       success: false,
       message: 'Network request failed. Check connectivity and EXPO_PUBLIC_SUPABASE_URL.',
     };
+  }
+}
+
+export async function clearSupabaseSession(scope: 'global' | 'local' | 'others' = 'local'): Promise<void> {
+  if (supabase) {
+    try {
+      await supabase.auth.signOut({ scope });
+    } catch (caught) {
+      if (__DEV__) console.error('[DIAG][auth-storage] server sign-out failed; clearing local session', {
+        scope,
+        reason: caught instanceof Error ? caught.message : String(caught),
+      });
+    }
+  }
+
+  try {
+    await supabaseStorage.removeItem(supabaseStorageKey);
+  } catch (caught) {
+    if (__DEV__) console.error('[DIAG][auth-storage] local session removal failed', {
+      reason: caught instanceof Error ? caught.message : String(caught),
+    });
   }
 }
