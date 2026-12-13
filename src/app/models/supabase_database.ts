@@ -23,6 +23,7 @@ import type {
   CatalogSearchProduct,
   SearchOffer,
   SearchOfferPage,
+  StorePage,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -1249,6 +1250,26 @@ export class SupabaseProviderDatabase {
         order_provider_groups: Array.from(groupsByProvider.values()),
       };
     });
+  }
+
+  async getEligibleStorePage(search: string, offset = 0, pageSize = 25): Promise<StorePage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const limit = Math.max(1, Math.min(pageSize, 100));
+    const safeOffset = Math.max(0, offset);
+    const { data, error } = await client.rpc('list_eligible_stores', {
+      p_search: search.trim() || null,
+      p_limit: limit + 1,
+      p_offset: safeOffset,
+    });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const stores = pageRows.map((row) => this.mapStore(row));
+
+    return { stores, nextOffset: safeOffset + pageRows.length, hasMore };
   }
 }
 

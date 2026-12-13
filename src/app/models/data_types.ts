@@ -348,3 +348,9 @@ export interface AlternativeSearchPage {
   nextOffset: number;
   hasMore: boolean;
 }
+
+export interface StorePage {
+  stores: Store[];
+  nextOffset: number;
+  hasMore: boolean;
+}
