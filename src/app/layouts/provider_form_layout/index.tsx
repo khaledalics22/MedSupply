@@ -3,15 +3,19 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import DeliveryCoverageSection from '../../components/delivery_coverage_section';
+import LocalImagePicker from '../../components/local_image_picker';
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
 import { iocContainer } from '../../models/ioc_container';
+import { uploadSelectedImageAsync } from '../../models/image_storage';
 import type { DeliveryCoverage } from '../../models/data_types';
 import styles from './styles';
 
 export default function ProviderFormLayout({ providerId, onBack, onSaved }: { providerId?: string; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
+  const { user } = useAuthState();
   const [providerType, setProviderType] = useState<'store' | 'manufacturer'>('store');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -80,11 +84,14 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
     if (saving) return;
     setSaving(true); setError('');
     try {
+      const remoteImage = user?.id
+        ? await uploadSelectedImageAsync(imageUrl, 'providers', user.id)
+        : '';
       if (!supabase) throw new Error('Supabase is not configured.');
       if (providerId) {
         const changes: Record<string, unknown> = {
           name: name.trim(), phone: phone.trim(), email: email.trim() || null, contact_person: contactPerson.trim() || null,
-          description: description.trim() || null, image_url: imageUrl.trim() || null, minimum_order_value: Number(minimumOrderValue),
+          description: description.trim() || null, image_url: remoteImage || null, minimum_order_value: Number(minimumOrderValue),
         };
         if (providerType === 'store') changes.rating = rating.trim() ? Number(rating) : null;
         if (providerType === 'manufacturer') changes.certification = certification.trim() || null;
@@ -104,7 +111,7 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
       } else {
         const input = {
           provider_type: providerType, name: name.trim(), phone: phone.trim(), email: email.trim() || null,
-          contact_person: contactPerson.trim() || null, description: description.trim() || null, image_url: imageUrl.trim() || null,
+          contact_person: contactPerson.trim() || null, description: description.trim() || null, image_url: remoteImage || null,
           minimum_order_value: Number(minimumOrderValue), rating: providerType === 'store' && rating.trim() ? Number(rating) : null,
           certification: providerType === 'manufacturer' && certification.trim() ? certification.trim() : null,
         };
@@ -150,7 +157,7 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
         <Field isArabic={isArabic} label={isArabic ? 'البريد الإلكتروني' : 'Email'} value={email} onChangeText={setEmail} />
         <Field isArabic={isArabic} label={t('contactPersonRequired', language)} value={contactPerson} onChangeText={setContactPerson} />
         <Field isArabic={isArabic} label={isArabic ? 'الوصف' : 'Description'} value={description} onChangeText={setDescription} multiline />
-        <Field isArabic={isArabic} label={isArabic ? 'رابط الصورة' : 'Image URL'} value={imageUrl} onChangeText={setImageUrl} />
+        <LocalImagePicker language={language} label={t('logoImageUrl', language)} value={imageUrl} onChange={setImageUrl} />
         <Field isArabic={isArabic} label={t('minimumOrderValueEGPRequired', language)} value={minimumOrderValue} onChangeText={setMinimumOrderValue} numeric />
         {providerType === 'store' ? <Field isArabic={isArabic} label={isArabic ? 'التقييم' : 'Rating'} value={rating} onChangeText={setRating} numeric /> : <Field isArabic={isArabic} label={isArabic ? 'الشهادة' : 'Certification'} value={certification} onChangeText={setCertification} />}
         <DeliveryCoverageSection language={language} value={deliveryCoverage} onChange={(coverage) => { setDeliveryCoverage(coverage); setError(''); }} />

@@ -6,11 +6,15 @@ import type { Factory, ManufacturerInput, ManufacturerStatus, DeliveryCoverage }
 import { iocContainer } from '../../models/ioc_container';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { uploadSelectedImageAsync } from '../../models/image_storage';
 import styles from './styles';
 import DeliveryCoverageSection from '../../components/delivery_coverage_section';
+import LocalImagePicker from '../../components/local_image_picker';
 
 export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: { factoryId?: string; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
+  const { user } = useAuthState();
   const [factory, setFactory] = useState<Factory | undefined>(undefined);
   const [loading, setLoading] = useState(Boolean(factoryId));
   const [name, setName] = useState(factory?.name ?? '');
@@ -61,7 +65,10 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
     if (validation) { setError(validation); return; }
     if (saving) return;
     setSaving(true); setError('');
-    const input: ManufacturerInput = { name, contactPerson, phone, address, description, image, status, minimumOrderValue: Number(minimumOrderValue), deliveryCoverage };
+    const remoteImage = user?.id
+      ? await uploadSelectedImageAsync(image, 'providers', user.id)
+      : '';
+    const input: ManufacturerInput = { name, contactPerson, phone, address, description, image: remoteImage, status, minimumOrderValue: Number(minimumOrderValue), deliveryCoverage };
     try {
       if (factory) await iocContainer.getDatabase().updateFactoryAsync(factory.id, input);
       else await iocContainer.getDatabase().addFactoryAsync(input);
@@ -85,7 +92,7 @@ export default function ManufacturerFormLayout({ factoryId, onBack, onSaved }: {
           <Field language={language} label={t('phoneNumberRequired', language)} value={phone} onChangeText={setPhone} placeholder={t('phoneExample', language)} phone />
           <Field language={language} label={t('addressRequired', language)} value={address} onChangeText={setAddress} placeholder={t('manufacturerAddress', language)} multiline />
           <Field language={language} label={t('description', language)} value={description} onChangeText={setDescription} placeholder={t('optionalDescription', language)} multiline />
-          <Field language={language} label={t('logoImageUrl', language)} value={image} onChangeText={setImage} placeholder="https://..." />
+          <LocalImagePicker language={language} label={t('logoImageUrl', language)} value={image} onChange={setImage} />
           <Field language={language} label={t('minimumOrderValueEGPRequired', language)} value={minimumOrderValue} onChangeText={setMinimumOrderValue} placeholder="0.00" numeric />
           <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('statusRequired', language)}</Text>
           <View style={[styles.statusRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['active', 'inactive'] as ManufacturerStatus[]).map((option) => <TouchableOpacity key={option} style={[styles.statusOption, status === option && styles.statusOptionActive]} onPress={() => setStatus(option)}><Ionicons name={option === 'active' ? 'checkmark-circle' : 'pause-circle'} size={18} color={status === option ? '#208AEF' : '#94A3B8'} /><Text style={[styles.statusText, status === option && styles.statusTextActive, { textAlign, writingDirection: textDirection }]}>{t(option, language)}</Text></TouchableOpacity>)}</View>

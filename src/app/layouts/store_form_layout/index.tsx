@@ -6,11 +6,15 @@ import type { Store, StoreInput, StoreStatus, DeliveryCoverage } from '../../mod
 import { iocContainer } from '../../models/ioc_container';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { uploadSelectedImageAsync } from '../../models/image_storage';
 import styles from './styles';
 import DeliveryCoverageSection from '../../components/delivery_coverage_section';
+import LocalImagePicker from '../../components/local_image_picker';
 
 export default function StoreFormLayout({ storeId, onBack, onSaved }: { storeId?: string; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
+  const { user } = useAuthState();
   const [store, setStore] = useState<Store | undefined>(undefined);
   const [name, setName] = useState(store?.name ?? '');
   const [contactPerson, setContactPerson] = useState(store?.contactPerson ?? '');
@@ -59,7 +63,10 @@ export default function StoreFormLayout({ storeId, onBack, onSaved }: { storeId?
     if (validation) { setError(validation); return; }
     if (saving) return;
     setSaving(true); setError('');
-    const input: StoreInput = { name, contactPerson, phone, address, description, image, status, minimumOrderValue: Number(minimumOrderValue), deliveryCoverage };
+    const remoteImage = user?.id
+      ? await uploadSelectedImageAsync(image, 'providers', user.id)
+      : '';
+    const input: StoreInput = { name, contactPerson, phone, address, description, image: remoteImage, status, minimumOrderValue: Number(minimumOrderValue), deliveryCoverage };
     try {
       if (store) await iocContainer.getDatabase().updateStoreAsync(store.id, input);
       else await iocContainer.getDatabase().addStoreAsync(input);
@@ -88,7 +95,7 @@ export default function StoreFormLayout({ storeId, onBack, onSaved }: { storeId?
         <Field language={language} label={t('phoneNumberRequired', language)} value={phone} onChangeText={(value) => { setPhone(value); setError(''); }} placeholder="+20 100 000 0000" keyboardType="phone-pad" />
         <Field language={language} label={t('addressRequired', language)} value={address} onChangeText={(value) => { setAddress(value); setError(''); }} placeholder={t('storeAddressPlaceholder', language)} multiline />
         <Field language={language} label={t('descriptionOptional', language)} value={description} onChangeText={setDescription} placeholder={t('optionalDescription', language)} multiline />
-        <Field language={language} label={t('storeImageUrl', language)} value={image} onChangeText={setImage} placeholder="https://..." />
+        <LocalImagePicker language={language} label={t('storeImageUrl', language)} value={image} onChange={setImage} />
         <Field language={language} label={t('minimumOrderValueRequired', language)} value={minimumOrderValue} onChangeText={(value) => { setMinimumOrderValue(value); setError(''); }} placeholder="0.00" keyboardType="decimal-pad" />
         <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('statusRequired', language)}</Text>
         <View style={[styles.statusRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['active', 'inactive'] as StoreStatus[]).map((option) => <TouchableOpacity key={option} style={[styles.statusOption, status === option && styles.statusOptionActive]} onPress={() => setStatus(option)}><Ionicons name={option === 'active' ? 'checkmark-circle' : 'pause-circle'} size={18} color={status === option ? '#208AEF' : '#94A3B8'} /><Text style={[styles.statusText, status === option && styles.statusTextActive]}>{t(option, language)}</Text></TouchableOpacity>)}</View>

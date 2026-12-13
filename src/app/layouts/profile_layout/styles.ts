@@ -18,6 +18,7 @@ export default StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  avatarImage: { width: 58, height: 58, borderRadius: 29 },
   profileHeaderText: { flex: 1, marginHorizontal: 12, paddingHorizontal: 8 },
   name: { color: "#102A43", fontSize: 20, fontWeight: "900" },
   email: { color: "#718096", marginTop: 3 },

@@ -7,7 +7,10 @@ import { iocContainer } from '../../models/ioc_container';
 import { calculatePharmacistPrice, normalizeProductDosage, normalizeProductName } from '../../models/database';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { uploadSelectedImageAsync } from '../../models/image_storage';
 import styles from './styles';
+import LocalImagePicker from '../../components/local_image_picker';
 
 export default function ProductFormLayout({ providerType, providerId, product, onBack, onSaved }: { providerType: ProducerType; providerId: string; product?: Product; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
@@ -15,6 +18,7 @@ export default function ProductFormLayout({ providerType, providerId, product, o
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
   const database = iocContainer.getDatabase();
+  const { user } = useAuthState();
   const [specialties, setSpecialties] = useState<import('../../models/data_types').Specialty[]>([]);
   const [specialtiesLoading, setSpecialtiesLoading] = useState(true);
   const [name, setName] = useState(product?.name ?? '');
@@ -64,7 +68,10 @@ export default function ProductFormLayout({ providerType, providerId, product, o
 
   const save = async () => {
     const validation = validate(); if (validation) { setError(validation); return; } if (saving) return;
-    const input: ProductInput = { name, dosage, description, specialtyId, consumerPrice: Number(consumerPrice), discountPercentage: Number(discount), stockQuantity: Number(stock), image, expiryDate, isAvailable };
+    const remoteImage = user?.id
+      ? await uploadSelectedImageAsync(image, 'products', user.id)
+      : '';
+    const input: ProductInput = { name, dosage, description, specialtyId, consumerPrice: Number(consumerPrice), discountPercentage: Number(discount), stockQuantity: Number(stock), image: remoteImage, expiryDate, isAvailable };
     setSaving(true); setError('');
     try {
       if (product) await iocContainer.getDatabase().updateProviderProductAsync(product.id, input);
@@ -88,7 +95,7 @@ export default function ProductFormLayout({ providerType, providerId, product, o
         <View style={[styles.priceRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Field language={language} label={t('consumerPriceRequired', language)} value={consumerPrice} onChangeText={setConsumerPrice} placeholder="100" numeric /><Field language={language} label={t('discountRequired', language)} value={discount} onChangeText={setDiscount} placeholder="20" numeric /></View>
         <View style={styles.calculated}><Text style={[styles.calculatedLabel, { textAlign, writingDirection: textDirection }]}>{t('pharmacistPrice', language)}</Text><Text style={[styles.calculatedValue, { textAlign, writingDirection: textDirection }]}>{price.toFixed(2)} {t('currencyEGP', language)}</Text></View>
         <Field language={language} label={t('stockQuantityRequired', language)} value={stock} onChangeText={setStock} placeholder="0" numeric />
-        <Field language={language} label={t('productImageUrl', language)} value={image} onChangeText={setImage} placeholder="https://..." />
+        <LocalImagePicker language={language} label={t('productImageUrl', language)} value={image} onChange={setImage} />
         <Field language={language} label={t('expiryDate', language)} value={expiryDate} onChangeText={setExpiryDate} placeholder="YYYY-MM-DD" />
         <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('availabilityRequired', language)}</Text>
         <View style={[styles.statusRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{([true, false] as boolean[]).map((option) => <TouchableOpacity key={String(option)} style={[styles.statusOption, isAvailable === option && styles.statusOptionActive]} onPress={() => setIsAvailable(option)}><Ionicons name={option ? 'checkmark-circle' : 'pause-circle'} size={18} color={isAvailable === option ? '#208AEF' : '#94A3B8'} /><Text style={[styles.statusText, isAvailable === option && styles.statusTextActive, { textAlign, writingDirection: textDirection }]}>{t(option ? 'active' : 'inactive', language)}</Text></TouchableOpacity>)}</View>

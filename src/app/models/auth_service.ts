@@ -24,6 +24,7 @@ function profileToUser(profile: Record<string, unknown>): User {
     pharmacyName: profile.pharmacy_name ? String(profile.pharmacy_name) : undefined,
     pharmacyAddress: profile.pharmacy_address ? String(profile.pharmacy_address) : undefined,
     pharmacyImageUrls: Array.isArray(profile.pharmacy_image_urls) ? profile.pharmacy_image_urls.map((value) => String(value)) : undefined,
+    profilePicture: profile.profile_picture ? String(profile.profile_picture) : undefined,
     role: profile.role === 'admin' ? 'admin' : 'pharmacist',
     accountStatus: profile.account_status as User['accountStatus'],
     rejectionReason: profile.rejection_reason ? String(profile.rejection_reason) : undefined,
@@ -55,7 +56,7 @@ async function getAuthorizedProfile(): Promise<User> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
+    .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,profile_picture,area_id,role,account_status,rejection_reason,created_at')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -350,18 +351,18 @@ export class AuthService {
     const user = await getAuthorizedProfile();
     if (user.id !== userId) throw new Error('You cannot update another user\'s profile.');
 
-    const updates: Record<string, unknown> = {};
-    if (input.fullName) updates.full_name = input.fullName.trim();
-    if (input.email) updates.email = normalizeEmail(input.email);
-    if (input.phone) updates.phone = input.phone.trim();
-    if (input.profilePicture !== undefined) updates.profile_picture = input.profilePicture.trim() || null;
-    if (input.pharmacyName) updates.pharmacy_name = input.pharmacyName.trim();
-    if (input.pharmacyAddress) updates.pharmacy_address = input.pharmacyAddress.trim();
+    const changes: Record<string, unknown> = {};
+    if (input.fullName) changes.full_name = input.fullName.trim();
+    if (input.phone) changes.phone = input.phone.trim();
+    if (input.pharmacyName) changes.pharmacy_name = input.pharmacyName.trim();
+    if (input.pharmacyAddress) changes.pharmacy_address = input.pharmacyAddress.trim();
+    if (input.profilePicture !== undefined) changes.profile_picture = input.profilePicture.trim() || null;
 
-    const { error } = await supabase
-      .from('profiles')
-      .update(updates)
-      .eq('id', userId);
+    if (Object.keys(changes).length === 0) {
+      throw new Error('No supported profile changes were supplied.');
+    }
+
+    const { data, error } = await supabase.rpc('update_my_profile', { p_changes: changes });
 
     if (error) {
       authDiag('profile update failed', { errorCode: error.code ?? 'DB_ERROR' });
@@ -369,7 +370,15 @@ export class AuthService {
     }
 
     authDiag('profile update succeeded', { userId });
-    return { ...user, ...updates };
+    const profile = data as Record<string, unknown> | null;
+    return {
+      ...user,
+      fullName: profile?.full_name ? String(profile.full_name) : user.fullName,
+      phone: profile?.phone ? String(profile.phone) : user.phone,
+      pharmacyName: profile?.pharmacy_name ? String(profile.pharmacy_name) : user.pharmacyName,
+      pharmacyAddress: profile?.pharmacy_address ? String(profile.pharmacy_address) : user.pharmacyAddress,
+      profilePicture: profile?.profile_picture ? String(profile.profile_picture) : (input.profilePicture ? input.profilePicture : user.profilePicture),
+    };
   }
 
   async changePassword(userId: string, input: PasswordChangeInput): Promise<void> {
@@ -401,7 +410,7 @@ export class AuthService {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('profiles')
-      .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
+      .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,profile_picture,area_id,role,account_status,rejection_reason,created_at')
       .eq('role', 'pharmacist')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);

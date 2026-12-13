@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -19,6 +20,8 @@ import { useAuthState } from "../../state/auth_state";
 import styles from "./styles";
 import { APP_SURFACE } from "@/app/styles/theme";
 import { ICON_MARGIN } from "expo-router/build/react-navigation/elements/Header/HeaderIcon.js";
+import LocalImagePicker from "../../components/local_image_picker";
+import { uploadSelectedImageAsync } from '../../models/image_storage';
 
 export default function ProfileLayout({
   language,
@@ -141,11 +144,14 @@ export default function ProfileLayout({
     }
     setSaving(true);
     try {
+      const remoteProfilePicture = user?.id
+        ? await uploadSelectedImageAsync(profilePicture, 'profile', user.id)
+        : '';
       await updateProfile({
         fullName,
         email,
         phone,
-        profilePicture,
+        profilePicture: remoteProfilePicture,
         pharmacyName,
         pharmacyAddress,
       });
@@ -186,11 +192,11 @@ export default function ProfileLayout({
         ]}
       >
         <View style={styles.avatar}>
-          <Ionicons
-            name={profilePicture ? "person" : "person-outline"}
-            size={34}
-            color="#208AEF"
-          />
+          {profilePicture ? (
+            <Image source={{ uri: profilePicture }} style={styles.avatarImage} resizeMode="cover" />
+          ) : (
+            <Ionicons name="person-outline" size={34} color="#208AEF" />
+          )}
         </View>
         <View style={styles.profileHeaderText}>
           <Text
@@ -290,11 +296,11 @@ export default function ProfileLayout({
               phone
             />
             {mode === "pharmacist" ? (
-              <Field
+              <LocalImagePicker
                 language={language}
                 label={t("profilePictureUrl", language)}
                 value={profilePicture}
-                onChangeText={setProfilePicture}
+                onChange={setProfilePicture}
                 editable={editing}
               />
             ) : null}
