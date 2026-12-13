@@ -183,7 +183,7 @@ export default function Search({ language, onProductSelected }: SearchProps) {
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={<Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('noMatchingItems', language)}</Text>}
         renderItem={({ item }) => {
-          const cartItem = cart.find((entry) => entry.productId === item.id);
+          const cartItem = cart.find((entry) => entry.sellerId === item.sellerId && entry.productId === item.id);
           const store = item.sellerType === 'store' ? stores.find((candidate) => candidate.id === item.sellerId) : undefined;
           const manufacturerName = item.sellerType === 'manufacturer' ? manufacturers.find((candidate) => candidate.id === item.sellerId)?.name : undefined;
           return (
@@ -197,9 +197,9 @@ export default function Search({ language, onProductSelected }: SearchProps) {
                 maxQuantity={item.stockQuantity}
                 isFavorite={favoriteProducts.includes(item.id)}
                 onPress={() => onProductSelected?.(item.id)}
-                onAddToCart={() => addToCart(item.id, 1)}
-                onIncreaseQuantity={() => updateQuantity(item.id, (cartItem?.quantity ?? 0) + 1)}
-                onDecreaseQuantity={() => updateQuantity(item.id, (cartItem?.quantity ?? 1) - 1)}
+                onAddToCart={() => addToCart(item.sellerId, item.id, 1)}
+                onIncreaseQuantity={() => updateQuantity(item.sellerId, item.id, (cartItem?.quantity ?? 0) + 1)}
+                onDecreaseQuantity={() => updateQuantity(item.sellerId, item.id, (cartItem?.quantity ?? 1) - 1)}
                 onToggleFavorite={() => toggleFavoriteProduct(item.id)}
               />
             </View>

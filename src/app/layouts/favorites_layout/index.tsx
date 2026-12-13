@@ -110,7 +110,7 @@ export default function FavoritesLayout({ language, onBack, onProductSelected }:
         contentContainerStyle={styles.list}
         ListEmptyComponent={<View style={styles.empty}><Ionicons name="heart-outline" size={42} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noFavoritesFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('favoritesEmptyHint', language)}</Text></View>}
         renderItem={({ item }) => {
-          const cartItem = cart.find((entry) => entry.productId === item.id);
+          const cartItem = cart.find((entry) => entry.sellerId === item.sellerId && entry.productId === item.id);
           const store = item.sellerType === 'store' ? storeLookup[item.sellerId] : undefined;
           const manufacturerName = item.sellerType === 'manufacturer' ? manufacturerLookup[item.sellerId]?.name : undefined;
           const providerActive = item.sellerType === 'store' ? storeLookup[item.sellerId]?.status === 'active' : manufacturerLookup[item.sellerId]?.status === 'active';
@@ -126,9 +126,9 @@ export default function FavoritesLayout({ language, onBack, onProductSelected }:
                 cartQuantity={cartItem?.quantity ?? 0}
                 maxQuantity={item.stockQuantity}
                 onPress={() => onProductSelected(item.id)}
-                onAddToCart={unavailable ? undefined : () => addToCart(item.id, 1)}
-                onIncreaseQuantity={() => updateQuantity(item.id, (cartItem?.quantity ?? 0) + 1)}
-                onDecreaseQuantity={() => updateQuantity(item.id, (cartItem?.quantity ?? 1) - 1)}
+                onAddToCart={unavailable ? undefined : () => addToCart(item.sellerId, item.id, 1)}
+                onIncreaseQuantity={() => updateQuantity(item.sellerId, item.id, (cartItem?.quantity ?? 0) + 1)}
+                onDecreaseQuantity={() => updateQuantity(item.sellerId, item.id, (cartItem?.quantity ?? 1) - 1)}
                 isFavorite
                 onToggleFavorite={() => toggleFavoriteProduct(item.id)}
               />

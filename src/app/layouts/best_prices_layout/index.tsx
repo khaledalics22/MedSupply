@@ -145,7 +145,7 @@ export default function BestPricesLayout({
         ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color="#208AEF" style={{ marginVertical: 10 }} /> : undefined}
         ListEmptyComponent={<Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t("noMatchingProductsFound", language)}</Text>}
         renderItem={({ item }) => {
-          const cartItem = cart.find((entry) => entry.productId === item.product.id);
+          const cartItem = cart.find((entry) => entry.sellerId === item.product.sellerId && entry.productId === item.product.id);
           return (
             <ProductCard
               language={language}
@@ -156,9 +156,9 @@ export default function BestPricesLayout({
               maxQuantity={item.product.stockQuantity}
               isFavorite={favoriteProducts.includes(item.product.id)}
               onPress={() => onProductSelected?.(item.product.id)}
-              onAddToCart={() => addToCart(item.product.id, 1)}
-              onIncreaseQuantity={() => updateQuantity(item.product.id, (cartItem?.quantity ?? 0) + 1)}
-              onDecreaseQuantity={() => updateQuantity(item.product.id, (cartItem?.quantity ?? 1) - 1)}
+              onAddToCart={() => addToCart(item.product.sellerId, item.product.id, 1)}
+              onIncreaseQuantity={() => updateQuantity(item.product.sellerId, item.product.id, (cartItem?.quantity ?? 0) + 1)}
+              onDecreaseQuantity={() => updateQuantity(item.product.sellerId, item.product.id, (cartItem?.quantity ?? 1) - 1)}
               onToggleFavorite={() => toggleFavoriteProduct(item.product.id)}
             />
           );

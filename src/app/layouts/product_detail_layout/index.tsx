@@ -87,7 +87,7 @@ export default function ProductDetailLayout({
     );
   }
 
-  const cartItem = cart.find((entry) => entry.productId === product.id);
+  const cartItem = cart.find((entry) => entry.sellerId === product.sellerId && entry.productId === product.id);
 
   return (
     <View style={styles.container}>
@@ -127,9 +127,9 @@ export default function ProductDetailLayout({
           cartQuantity={cartItem?.quantity ?? 0}
           maxQuantity={product.stockQuantity}
           isFavorite={favoriteProducts.includes(product.id)}
-          onAddToCart={() => addToCart(product.id, 1)}
-          onIncreaseQuantity={() => updateQuantity(product.id, (cartItem?.quantity ?? 0) + 1)}
-          onDecreaseQuantity={() => updateQuantity(product.id, (cartItem?.quantity ?? 1) - 1)}
+          onAddToCart={() => addToCart(product.sellerId, product.id, 1)}
+          onIncreaseQuantity={() => updateQuantity(product.sellerId, product.id, (cartItem?.quantity ?? 0) + 1)}
+          onDecreaseQuantity={() => updateQuantity(product.sellerId, product.id, (cartItem?.quantity ?? 1) - 1)}
           onToggleFavorite={() => toggleFavoriteProduct(product.id)}
         />
       </ScrollView>

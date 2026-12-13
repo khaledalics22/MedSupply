@@ -225,4 +225,71 @@ export default StyleSheet.create({
   filterBar: {
     alignItems: 'center',
   },
+  cancelOrderButton: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FFF1F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    marginBottom: 8
+  },
+  cancelOrderText: {
+    color: '#BE123C',
+    fontWeight: '900',
+    fontSize: 16
+  },
+  cancelModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,.55)',
+    justifyContent: 'center',
+    padding: 20
+  },
+  cancelModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20
+  },
+  cancelModalTitle: {
+    color: '#102A43',
+    fontSize: 20,
+    fontWeight: '900'
+  },
+  cancelModalText: {
+    color: '#B42318',
+    marginTop: 8,
+    lineHeight: 20
+  },
+  cancelModalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18
+  },
+  cancelModalSecondary: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#D9E3EF',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  cancelModalSecondaryText: {
+    color: '#334E68',
+    fontWeight: '800'
+  },
+  cancelModalPrimary: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#BE123C',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  cancelModalPrimaryText: {
+    color: '#FFFFFF',
+    fontWeight: '900'
+  },
 });

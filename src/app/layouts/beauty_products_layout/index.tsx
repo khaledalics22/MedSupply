@@ -163,7 +163,7 @@ export default function BeautyProductsLayout({ language, onBack, onProductSelect
             isAvailable: item.isAvailable,
             activeIngredientIds: item.activeIngredientIds,
           };
-          const cartItem = cart.find((entry) => entry.productId === item.productId);
+          const cartItem = cart.find((entry) => entry.sellerId === item.providerId && entry.productId === item.productId);
           return (
             <View style={styles.cardWrapper}>
               <ProductCard
@@ -174,9 +174,9 @@ export default function BeautyProductsLayout({ language, onBack, onProductSelect
                 maxQuantity={item.stockQuantity}
                 isFavorite={favoriteProducts.includes(item.productId)}
                 onPress={() => onProductSelected(item.productId)}
-                onAddToCart={() => addToCart(item.productId, 1)}
-                onIncreaseQuantity={() => updateQuantity(item.productId, (cartItem?.quantity ?? 0) + 1)}
-                onDecreaseQuantity={() => updateQuantity(item.productId, (cartItem?.quantity ?? 1) - 1)}
+                onAddToCart={() => addToCart(item.providerId, item.productId, 1)}
+                onIncreaseQuantity={() => updateQuantity(item.providerId, item.productId, (cartItem?.quantity ?? 0) + 1)}
+                onDecreaseQuantity={() => updateQuantity(item.providerId, item.productId, (cartItem?.quantity ?? 1) - 1)}
                 onToggleFavorite={() => toggleFavoriteProduct(item.productId)}
               />
               <Text style={[styles.providerLine, { writingDirection: textDirection }]}>

@@ -117,7 +117,7 @@ export default function CartLayout({
                           ) : null}
                         </View>
                         <TouchableOpacity
-                          onPress={() => removeFromCart(item.productId)}
+                          onPress={() => removeFromCart(item.sellerId, item.productId)}
                           style={styles.removeButton}
                         >
                           <Text style={styles.removeText}>{t('remove', language)}</Text>
@@ -146,7 +146,7 @@ export default function CartLayout({
                             disabled={item.quantity <= 1}
                             onPress={() => {
                               setStockMessage("");
-                              updateQuantity(item.productId, item.quantity - 1);
+                              updateQuantity(item.sellerId, item.productId, item.quantity - 1);
                             }}
                             style={[
                               styles.qtyButton,
@@ -165,7 +165,7 @@ export default function CartLayout({
                                 );
                               else {
                                 setStockMessage("");
-                                updateQuantity(item.productId, item.quantity + 1);
+                                updateQuantity(item.sellerId, item.productId, item.quantity + 1);
                               }
                             }}
                             style={[

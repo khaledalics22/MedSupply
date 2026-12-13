@@ -122,6 +122,9 @@ export interface Order {
   totalPrice: number;
   status: OrderStatus;
   createdAt: string;
+  updatedAt?: string;
+  requestKey?: string;
+  notes?: string;
   deliveredAt?: string;
   pharmacistId?: string;
   rejectionReason?: string;
@@ -131,6 +134,8 @@ export interface Order {
   completedAt?: string;
   cancelledAt?: string;
   stockDeducted?: boolean;
+  stockDeductedAt?: string;
+  stockRestoredAt?: string;
   subtotalAmount?: number;
   lineCount?: number;
   pharmacyName?: string;
@@ -216,23 +221,29 @@ export interface CheckoutValidationIssue {
 }
 
 export interface OrderCreationItem {
+  providerId: string;
   productId: string;
   quantity: number;
 }
 
 export interface OrderCreationResult {
   orderId: string;
+  requestKey: string;
+  subtotalAmount: number;
+  totalAmount: number;
+  discountAmount: number;
   totalQuantity: number;
   lineCount: number;
-  subtotalAmount: number;
-  discountAmount: number;
-  totalAmount: number;
-  status: 'pending';
+  status: OrderStatus;
+  createdAt?: string;
+  updatedAt?: string;
+  notes?: string;
 }
 
 export interface OrderActionResult {
   orderId: string;
   status: 'confirmed' | 'rejected' | 'completed' | 'cancelled';
+  rejectionReason?: string;
 }
 
 export type DeliveryCoverage = {

@@ -11,6 +11,7 @@ import type {
   OrderCreationResult,
   OrderActionResult,
   Order,
+  OrderStatus,
   OrderLineSnapshot,
   DeliveryCoverage,
   AdminProductOverviewFilters,
@@ -60,14 +61,14 @@ export class SupabaseProviderDatabase {
       if (profile.role === 'admin') return { mode: 'admin' as const, storeIds: new Set<string>(), manufacturerIds: new Set<string>() };
       if (profile.role !== 'pharmacist') return { mode: 'filtered' as const, storeIds: new Set<string>(), manufacturerIds: new Set<string>() };
 
-      const { data, error } = await client.rpc('get_eligible_delivery_provider_ids');
+      const { data, error } = await client.rpc('list_eligible_providers');
       if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
 
       const storeIds = new Set<string>();
       const manufacturerIds = new Set<string>();
       for (const row of data ?? []) {
         const provider = row as Record<string, unknown>;
-        const providerId = String(provider.provider_id ?? '').trim();
+        const providerId = String(provider.id ?? '').trim();
         if (!providerId) continue;
         if (provider.provider_type === 'store') storeIds.add(providerId);
         if (provider.provider_type === 'manufacturer') manufacturerIds.add(providerId);
@@ -139,7 +140,9 @@ export class SupabaseProviderDatabase {
     const items: OrderLineSnapshot[] = [];
     const groups = Array.isArray(row.order_provider_groups) ? row.order_provider_groups : [];
     const profileData = row.profiles;
-    const profile = Array.isArray(profileData) ? profileData[0] as Record<string, unknown> : profileData as Record<string, unknown> | undefined;
+    const profile = Array.isArray(profileData)
+      ? profileData[0] as Record<string, unknown> | undefined
+      : profileData as Record<string, unknown> | undefined;
 
     for (const rawGroup of groups) {
       const group = rawGroup as Record<string, unknown>;
@@ -148,45 +151,58 @@ export class SupabaseProviderDatabase {
         const item = rawItem as Record<string, unknown>;
         items.push({
           productId: item.product_id ? String(item.product_id) : '',
-          productName: String(item.product_name ?? ''),
-          dosage: item.dosage ? String(item.dosage) : undefined,
-          packageSize: item.package_size ? String(item.package_size) : undefined,
-          variant: item.variant ? String(item.variant) : undefined,
-          sellerId: String(group.store_id ?? group.manufacturer_id ?? ''),
-          sellerName: String(group.provider_name ?? 'Unknown provider'),
-          sellerType: String(group.provider_type) === 'store' ? 'store' : 'manufacturer',
-          unitPrice: Number(item.final_unit_price ?? 0),
-          discountPercentage: Number(item.discount_percentage ?? 0),
+          productName: String(item.product_name_snapshot ?? item.product_name ?? ''),
+          dosage: item.dosage_snapshot != null ? String(item.dosage_snapshot) : (item.dosage != null ? String(item.dosage) : undefined),
+          packageSize: item.package_size_snapshot != null ? String(item.package_size_snapshot) : (item.package_size != null ? String(item.package_size) : undefined),
+          variant: item.strength_snapshot != null ? String(item.strength_snapshot) : (item.variant != null ? String(item.variant) : undefined),
+          sellerId: String(group.store_id ?? group.manufacturer_id ?? item.provider_id ?? ''),
+          sellerName: String(group.provider_name ?? item.provider_name_snapshot ?? 'Unknown provider'),
+          sellerType: String(group.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
+          unitPrice: Number(item.pharmacist_price_snapshot ?? item.final_unit_price ?? 0),
+          discountPercentage: Number(item.discount_percentage_snapshot ?? item.discount_percentage ?? 0),
           quantity: Number(item.quantity ?? 0),
-          lineTotal: Number(item.line_subtotal_after_discount ?? 0),
-          consumerPrice: Number(item.consumer_unit_price ?? 0),
-          pharmacyPriceAfterDiscount: Number(item.final_unit_price ?? 0),
-          specialtyName: item.specialty_name ? String(item.specialty_name) : undefined,
+          lineTotal: Number(item.line_total ?? item.line_subtotal_after_discount ?? 0),
+          consumerPrice: Number(item.consumer_price_snapshot ?? item.consumer_unit_price ?? 0),
+          pharmacyPriceAfterDiscount: Number(item.pharmacist_price_snapshot ?? item.final_unit_price ?? 0),
+          specialtyName: item.specialty_name != null ? String(item.specialty_name) : undefined,
           minimumOrderValueSnapshot: Number(group.minimum_order_value_snapshot ?? 0),
         });
       }
     }
 
+    const subtotal = Number(row.subtotal ?? 0);
+    const total = Number(row.total ?? subtotal);
+    const consumerSubtotal = items.reduce((sum, item) => sum + (item.consumerPrice ?? item.unitPrice) * item.quantity, 0);
+    const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+    const derivedDiscount = Math.max(0, consumerSubtotal - subtotal);
+
     return {
       id: String(row.id),
+      requestKey: row.request_key == null ? undefined : String(row.request_key),
+      notes: row.notes == null ? undefined : String(row.notes),
       customerName: profile?.full_name ? String(profile.full_name) : undefined,
-      pharmacistId: String(row.pharmacist_id),
+      pharmacistId: row.pharmacist_id == null ? undefined : String(row.pharmacist_id),
       pharmacyName: profile?.pharmacy_name ? String(profile.pharmacy_name) : undefined,
       pharmacistEmail: profile?.email ? String(profile.email) : undefined,
       pharmacistPhone: profile?.phone ? String(profile.phone) : undefined,
       items,
-      totalItems: Number(row.total_quantity ?? 0),
-      subtotalAmount: row.subtotal_amount == null ? undefined : Number(row.subtotal_amount),
-      lineCount: row.line_count == null ? undefined : Number(row.line_count),
-      totalDiscount: Number(row.discount_amount ?? 0),
-      totalPrice: Number(row.total_amount ?? 0),
+      totalItems: totalQuantity,
+      lineCount: items.length,
+      subtotalAmount: subtotal,
+      totalDiscount: derivedDiscount,
+      totalPrice: total,
       status: String(row.status) as Order['status'],
       createdAt: String(row.created_at ?? ''),
-      rejectionReason: row.rejection_reason ? String(row.rejection_reason) : undefined,
-      approvedAt: row.approved_at ? String(row.approved_at) : undefined,
-      rejectedAt: row.rejected_at ? String(row.rejected_at) : undefined,
-      completedAt: row.completed_at ? String(row.completed_at) : undefined,
-      stockDeducted: Boolean(row.stock_deducted),
+      updatedAt: row.updated_at == null ? undefined : String(row.updated_at),
+      rejectionReason: row.rejection_reason == null ? undefined : String(row.rejection_reason),
+      approvedAt: undefined,
+      confirmedAt: row.confirmed_at == null ? undefined : String(row.confirmed_at),
+      rejectedAt: row.rejected_at == null ? undefined : String(row.rejected_at),
+      completedAt: row.completed_at == null ? undefined : String(row.completed_at),
+      cancelledAt: row.cancelled_at == null ? undefined : String(row.cancelled_at),
+      stockDeducted: row.stock_deducted_at != null,
+      stockDeductedAt: row.stock_deducted_at == null ? undefined : String(row.stock_deducted_at),
+      stockRestoredAt: row.stock_restored_at == null ? undefined : String(row.stock_restored_at),
     };
   }
 
@@ -203,47 +219,59 @@ export class SupabaseProviderDatabase {
     const status = result.status;
     if (!orderId) throw new Error('Supabase did not return a valid order ID.');
     if (status !== expectedStatus) throw new Error(`Unexpected order action status: ${String(status)}.`);
-    return { orderId, status: expectedStatus };
+    const rejectionReasonValue = result.rejection_reason;
+    const rejectionReason = expectedStatus === 'rejected' && typeof rejectionReasonValue === 'string'
+      ? rejectionReasonValue.trim()
+      : undefined;
+    return { orderId, status: expectedStatus, ...(rejectionReason ? { rejectionReason } : {}) };
   }
 
   async getProductsByStore(storeId: string): Promise<Product[]> {
-    const client = supabase;
-    if (!client) throw new Error('Supabase is not configured.');
     const eligibility = await this.getDeliveryEligibility();
     if (eligibility.mode === 'filtered' && !eligibility.storeIds.has(storeId)) return [];
-    const { data, error } = await client.from('provider_products').select('*').eq('store_id', storeId).is('deleted_at', null).order('name');
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return (data ?? []).map((row) => this.mapProduct(row));
+
+    const page = await this.getBestPriceOffers(0, undefined, 200);
+    return page.products.filter((product) => product.sellerType === ProducerType.Store && product.sellerId === storeId);
   }
 
   async getProductsByManufacturer(manufacturerId: string): Promise<Product[]> {
-    const client = supabase;
-    if (!client) throw new Error('Supabase is not configured.');
     const eligibility = await this.getDeliveryEligibility();
     if (eligibility.mode === 'filtered' && !eligibility.manufacturerIds.has(manufacturerId)) return [];
 
-    const { data, error } = await client.rpc('list_eligible_offers', {
-      p_search: null,
-      p_limit: 200,
-      p_offset: 0,
-    });
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    const page = await this.getBestPriceOffers(0, undefined, 200);
+    return page.products.filter((product) => product.sellerType === ProducerType.Manufacturer && product.sellerId === manufacturerId);
+  }
 
-    return (data ?? [])
-      .map((raw: unknown): Product | null => {
-        const row = raw as Record<string, unknown>;
-        if (String(row.provider_id ?? '') !== manufacturerId) return null;
+  async getProductById(productId: string): Promise<Product | undefined> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+
+    let offset = 0;
+    const limit = 200;
+    while (true) {
+      const { data, error } = await client.rpc('list_eligible_offers', {
+        p_search: null,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+      const rows = (data ?? []) as Record<string, unknown>[];
+      const row = rows.find((candidate) => String(candidate.product_id ?? '') === productId);
+      if (row) {
         const consumerPrice = Number(row.consumer_price ?? 0);
         const discount = Number(row.discount_percentage ?? 0);
-        const pharmacyPrice = row.pharmacist_price == null ? calculatePharmacistPrice(consumerPrice, discount) : Number(row.pharmacist_price);
+        const pharmacyPrice = row.pharmacist_price == null
+          ? calculatePharmacistPrice(consumerPrice, discount)
+          : Number(row.pharmacist_price);
         return {
-          id: String(row.product_id),
+          id: productId,
           name: String(row.product_name ?? ''),
           description: row.description == null ? undefined : String(row.description),
           image: undefined,
           specialtyId: 'general',
-          sellerType: ProducerType.Manufacturer,
-          sellerId: manufacturerId,
+          sellerType: String(row.provider_type) === 'manufacturer' ? ProducerType.Manufacturer : ProducerType.Store,
+          sellerId: String(row.provider_id ?? ''),
           manufacturer: String(row.provider_name ?? '') || undefined,
           dosage: row.dosage == null ? undefined : String(row.dosage),
           packageSize: row.package_size == null ? undefined : String(row.package_size),
@@ -254,25 +282,15 @@ export class SupabaseProviderDatabase {
           pharmacyPriceAfterDiscount: pharmacyPrice,
           stockQuantity: Number(row.stock_quantity ?? 0),
           isAvailable: true,
-          activeIngredientIds: Array.isArray(row.active_ingredient_ids) ? row.active_ingredient_ids.map((id) => String(id)) : [],
-        } as Product;
-      })
-      .filter((product: Product | null): product is Product => product !== null);
-  }
+          activeIngredientIds: Array.isArray(row.active_ingredient_ids)
+            ? row.active_ingredient_ids.map((id) => String(id))
+            : [],
+        };
+      }
 
-  async getProductById(productId: string): Promise<Product | undefined> {
-    const client = supabase;
-    if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('provider_products').select('*').eq('id', productId).is('deleted_at', null).maybeSingle();
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) return undefined;
-
-    const eligibility = await this.getDeliveryEligibility();
-    if (eligibility.mode === 'filtered') {
-      const sellerId = data.store_id ? String(data.store_id) : String(data.manufacturer_id ?? '');
-      if (data.store_id ? !eligibility.storeIds.has(sellerId) : !eligibility.manufacturerIds.has(sellerId)) return undefined;
+      if (rows.length < limit) return undefined;
+      offset += limit;
     }
-    return this.mapProduct(data);
   }
 
   async addProviderProduct(providerType: ProducerType, providerId: string, input: ProductInput): Promise<Product> {
@@ -352,30 +370,42 @@ export class SupabaseProviderDatabase {
   async getStores(includeInactive = true): Promise<Store[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    let query = client.from('stores').select('*').is('deleted_at', null).order('name');
-    if (!includeInactive) query = query.eq('status', 'active');
-    const { data, error } = await query;
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
 
-    let rows = data ?? [];
     if (!includeInactive) {
-      const eligibility = await this.getDeliveryEligibility();
-      if (eligibility.mode === 'filtered') rows = rows.filter((row) => eligibility.storeIds.has(String(row.id)));
+      const page = await this.getEligibleStorePage('', 0, 100);
+      return page.stores;
     }
-    return rows.map((row) => this.mapStore(row));
+
+    const { data, error } = await client
+      .from('providers')
+      .select('*')
+      .eq('provider_type', 'store')
+      .is('deleted_at', null)
+      .order('name', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    return (data ?? []).map((row) => this.mapStore(row));
   }
 
   async getStoreById(storeId: string): Promise<Store | undefined> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const column = uuidPattern.test(storeId) ? 'id' : 'legacy_id';
-    const { data, error } = await client.from('stores').select('*').eq(column, storeId).is('deleted_at', null).maybeSingle();
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) return undefined;
     const eligibility = await this.getDeliveryEligibility();
-    if (eligibility.mode === 'filtered' && !eligibility.storeIds.has(String(data.id))) return undefined;
-    return this.mapStore(data);
+
+    if (eligibility.mode === 'filtered') {
+      const page = await this.getEligibleStorePage('', 0, 100);
+      return page.stores.find((store) => store.id === storeId);
+    }
+
+    const { data, error } = await client
+      .from('providers')
+      .select('*')
+      .eq('id', storeId)
+      .eq('provider_type', 'store')
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    return data ? this.mapStore(data) : undefined;
   }
 
   async addStore(input: StoreInput): Promise<Store> {
@@ -593,7 +623,7 @@ export class SupabaseProviderDatabase {
   async getAllOrdersAsync(): Promise<Order[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('orders').select('*, profiles:pharmacist_id(full_name, pharmacy_name, email)').order('created_at', { ascending: false });
+    const { data, error } = await client.from('orders').select('*, profiles:pharmacist_id(full_name, pharmacy_name, email, phone)').order('created_at', { ascending: false });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     const hydrated = await this.hydrateOrders((data ?? []) as unknown as Record<string, unknown>[]);
     return hydrated.map((row) => this.mapOrder(row));
@@ -604,7 +634,7 @@ export class SupabaseProviderDatabase {
     if (!client) throw new Error('Supabase is not configured.');
     const { data, error } = await client
       .from('orders')
-      .select('*, profiles:pharmacist_id(full_name, pharmacy_name, email)')
+      .select('*, profiles:pharmacist_id(full_name, pharmacy_name, email, phone)')
       .eq('pharmacist_id', pharmacistId)
       .order('created_at', { ascending: false });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
@@ -615,41 +645,70 @@ export class SupabaseProviderDatabase {
   async getOrderByIdAsync(orderId: string): Promise<Order | undefined> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('orders').select('*, profiles:pharmacist_id(full_name, pharmacy_name, email)').eq('id', orderId).maybeSingle();
+    const { data, error } = await client.from('orders').select('*, profiles:pharmacist_id(full_name, pharmacy_name, email, phone)').eq('id', orderId).maybeSingle();
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     if (!data) return undefined;
     const hydrated = await this.hydrateOrders([data as unknown as Record<string, unknown>]);
     return hydrated[0] ? this.mapOrder(hydrated[0]) : undefined;
   }
 
-  async createOrderAsync(items: OrderCreationItem[]): Promise<OrderCreationResult> {
+  async createOrderAsync(items: OrderCreationItem[], requestKey: string, notes?: string): Promise<OrderCreationResult> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
 
-    const payload = items.map((item) => ({ product_id: item.productId, quantity: item.quantity }));
-    const { data, error } = await client.rpc('create_order', { order_items_input: payload });
+    const normalizedKey = requestKey.trim();
+    if (!normalizedKey) throw new Error('A request key is required.');
+    if (items.length === 0) throw new Error('At least one order item is required.');
 
-    console.log('[MedSupply create_order] RPC response', {
-      hasError: Boolean(error),
-      errorCode: error?.code,
-      errorMessage: error?.message,
-      hasData: data != null,
-      dataType: Array.isArray(data) ? 'array' : typeof data,
-      dataKeys: data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data) : [],
-      returnedOrderId: data && typeof data === 'object' && 'order_id' in data ? data.order_id : null,
+    const payload = items.map((item) => {
+      const providerId = item.providerId?.trim();
+      const productId = item.productId?.trim();
+      if (!providerId || !productId) throw new Error('Cart item is missing provider or product identity.');
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) throw new Error('Cart item quantity is invalid.');
+      return { provider_id: providerId, product_id: productId, quantity: item.quantity };
+    });
+
+    const { data, error } = await client.rpc('create_order', {
+      p_request_key: normalizedKey,
+      p_items: payload,
+      p_notes: notes?.trim() || null,
     });
 
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     if (!data) throw new Error('Supabase did not return an order creation result.');
 
+    const rawRow = Array.isArray(data) ? data[0] : data;
+    if (!rawRow || typeof rawRow !== 'object') throw new Error('Supabase returned an invalid order creation result.');
+    const row = rawRow as Record<string, unknown>;
+
+    const orderId = String(row.id ?? '').trim();
+    if (!orderId) throw new Error('Supabase did not return a valid order ID.');
+
+    const subtotal = Number(row.subtotal ?? 0);
+    const total = Number(row.total ?? subtotal);
+    const distinctLines = new Set(payload.map((item) => `${item.provider_id}:${item.product_id}`));
+    const totalQuantity = payload.reduce((sum, item) => sum + item.quantity, 0);
+
+    const statusValue = String(row.status ?? 'pending');
+    const status: OrderStatus = statusValue === 'confirmed'
+      || statusValue === 'rejected'
+      || statusValue === 'completed'
+      || statusValue === 'cancelled'
+      ? statusValue
+      : 'pending';
+
     return {
-      orderId: String(data.order_id),
-      totalQuantity: Number(data.total_quantity),
-      lineCount: Number(data.line_count),
-      subtotalAmount: Number(data.subtotal_amount),
-      discountAmount: Number(data.discount_amount),
-      totalAmount: Number(data.total_amount),
-      status: 'pending',
+      orderId,
+      requestKey: String(row.request_key ?? normalizedKey),
+      subtotalAmount: subtotal,
+      totalAmount: total,
+      discountAmount: Math.max(0, subtotal - total),
+      totalQuantity,
+      lineCount: distinctLines.size,
+      status,
+      createdAt: row.created_at == null ? undefined : String(row.created_at),
+      updatedAt: row.updated_at == null ? undefined : String(row.updated_at),
+      notes: row.notes == null ? undefined : String(row.notes),
     };
   }
 
@@ -661,12 +720,15 @@ export class SupabaseProviderDatabase {
     return this.mapOrderActionResult(data, 'confirmed');
   }
 
-  async rejectOrderAsync(orderId: string): Promise<OrderActionResult> {
+  async rejectOrderAsync(orderId: string, reason: string): Promise<OrderActionResult> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) throw new Error('A rejection reason is required');
+    if (trimmedReason.length > 2000) throw new Error('The rejection reason is too long');
     const { data, error } = await client.rpc('reject_order', {
       p_order_id: orderId,
-      p_reason: 'Rejected by administrator',
+      p_reason: trimmedReason,
     });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapOrderActionResult(data, 'rejected');
@@ -678,6 +740,24 @@ export class SupabaseProviderDatabase {
     const { data, error } = await client.rpc('complete_order', { p_order_id: orderId });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
     return this.mapOrderActionResult(data, 'completed');
+  }
+
+  async cancelOrderAsync(orderId: string): Promise<OrderActionResult> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    if (!orderId?.trim()) throw new Error('A valid order ID is required.');
+
+    const { data, error } = await client.rpc('cancel_order', { p_order_id: orderId });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+    const raw = Array.isArray(data) ? data[0] : data;
+    if (!raw || typeof raw !== 'object') throw new Error('Supabase did not return a cancelled order result.');
+    const row = raw as Record<string, unknown>;
+
+    return {
+      orderId: String(row.id ?? orderId),
+      status: 'cancelled',
+    };
   }
 
   private coveragePayload(coverage: DeliveryCoverage[]) {
@@ -1326,7 +1406,7 @@ export class SupabaseProviderDatabase {
 
     const newRpcResult = await client.rpc('list_eligible_manufacturers', {
       p_search: search.trim() || null,
-      p_limit: limit + 1,
+      p_limit: limit +  1,
       p_offset: safeOffset,
     });
 
@@ -1360,7 +1440,7 @@ export class SupabaseProviderDatabase {
           const fallbackResult = await client.rpc('list_eligible_providers');
           data = (fallbackResult.data as unknown[] | null)?.filter((raw) => {
             const row = raw as Record<string, unknown>;
-            return String(row.provider_type ?? '') === 'manufacturer';
+                       return String(row.provider_type ?? '') === 'manufacturer';
           }) ?? [];
           error = fallbackResult.error;
         }
@@ -1382,6 +1462,60 @@ export class SupabaseProviderDatabase {
     const manufacturers: Factory[] = pageRows.map((row) => this.mapFactory(row));
 
     return { manufacturers, nextOffset: safeOffset + pageRows.length, hasMore };
+  }
+
+  async getOfferByProviderProduct(providerId: string, productId: string): Promise<Product | undefined> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+
+    let offset = 0;
+    const limit = 200;
+    while (true) {
+      const { data, error } = await client.rpc('list_eligible_offers', {
+        p_search: null,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+      const rows = (data ?? []) as Record<string, unknown>[];
+      const row = rows.find((candidate) =>
+        String(candidate.provider_id ?? '') === providerId
+        && String(candidate.product_id ?? '') === productId);
+
+      if (row) {
+        const consumerPrice = Number(row.consumer_price ?? 0);
+        const discount = Number(row.discount_percentage ?? 0);
+        const pharmacyPrice = row.pharmacist_price == null
+          ? calculatePharmacistPrice(consumerPrice, discount)
+          : Number(row.pharmacist_price);
+        return {
+          id: productId,
+          name: String(row.product_name ?? ''),
+          description: row.description == null ? undefined : String(row.description),
+          image: undefined,
+          specialtyId: 'general',
+          sellerType: String(row.provider_type) === 'manufacturer' ? ProducerType.Manufacturer : ProducerType.Store,
+          sellerId: providerId,
+          manufacturer: String(row.provider_name ?? '') || undefined,
+          dosage: row.dosage == null ? undefined : String(row.dosage),
+          packageSize: row.package_size == null ? undefined : String(row.package_size),
+          variant: row.strength == null ? undefined : String(row.strength),
+          form: undefined,
+          consumerPrice,
+          discountPercentage: discount,
+          pharmacyPriceAfterDiscount: pharmacyPrice,
+          stockQuantity: Number(row.stock_quantity ?? 0),
+          isAvailable: true,
+          activeIngredientIds: Array.isArray(row.active_ingredient_ids)
+            ? row.active_ingredient_ids.map((id) => String(id))
+            : [],
+        };
+      }
+
+      if (rows.length < limit) return undefined;
+      offset += limit;
+    }
   }
 }
 

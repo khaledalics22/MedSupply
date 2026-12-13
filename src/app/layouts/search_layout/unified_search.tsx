@@ -259,7 +259,7 @@ export default function UnifiedSearch({
       isAvailable: item.availableOfferCount > 0,
       activeIngredientIds: item.activeIngredientIds,
     };
-    const cartItem = cart.find((entry) => entry.productId === item.id);
+    const cartItem = cart.find((entry) => entry.sellerId === firstOffer?.providerId && entry.productId === item.id);
 
     return (
       <View>
@@ -272,9 +272,9 @@ export default function UnifiedSearch({
           maxQuantity={firstOffer?.stockQuantity}
           isFavorite={favoriteProducts.includes(item.id)}
           onPress={() => onProductSelected?.(item.id)}
-          onAddToCart={item.availableOfferCount > 0 ? () => addToCart(item.id, 1) : undefined}
-          onIncreaseQuantity={item.availableOfferCount > 0 ? () => updateQuantity(item.id, (cartItem?.quantity ?? 0) + 1) : undefined}
-          onDecreaseQuantity={item.availableOfferCount > 0 ? () => updateQuantity(item.id, (cartItem?.quantity ?? 1) - 1) : undefined}
+          onAddToCart={item.availableOfferCount > 0 ? () => addToCart(firstOffer?.providerId ?? '', item.id, 1) : undefined}
+          onIncreaseQuantity={item.availableOfferCount > 0 ? () => updateQuantity(firstOffer?.providerId ?? '', item.id, (cartItem?.quantity ?? 0) + 1) : undefined}
+          onDecreaseQuantity={item.availableOfferCount > 0 ? () => updateQuantity(firstOffer?.providerId ?? '', item.id, (cartItem?.quantity ?? 1) - 1) : undefined}
           onToggleFavorite={() => toggleFavoriteProduct(item.id)}
         />
         {item.availableOfferCount === 0 ? (
@@ -310,7 +310,7 @@ export default function UnifiedSearch({
       isAvailable: item.isAvailable,
       activeIngredientIds: item.activeIngredientIds,
     };
-    const cartItem = cart.find((entry) => entry.productId === item.productId);
+    const cartItem = cart.find((entry) => entry.sellerId === item.providerId && entry.productId === item.productId);
 
     return (
       <View>
@@ -323,9 +323,9 @@ export default function UnifiedSearch({
           maxQuantity={item.stockQuantity}
           isFavorite={favoriteProducts.includes(item.productId)}
           onPress={() => onProductSelected?.(item.productId)}
-          onAddToCart={() => addToCart(item.productId, 1)}
-          onIncreaseQuantity={() => updateQuantity(item.productId, (cartItem?.quantity ?? 0) + 1)}
-          onDecreaseQuantity={() => updateQuantity(item.productId, (cartItem?.quantity ?? 1) - 1)}
+          onAddToCart={() => addToCart(item.providerId, item.productId, 1)}
+          onIncreaseQuantity={() => updateQuantity(item.providerId, item.productId, (cartItem?.quantity ?? 0) + 1)}
+          onDecreaseQuantity={() => updateQuantity(item.providerId, item.productId, (cartItem?.quantity ?? 1) - 1)}
           onToggleFavorite={() => toggleFavoriteProduct(item.productId)}
         />
         <Text style={[styles.providerLine, { textAlign, writingDirection: textDirection }]}>{item.providerName} • {t(item.providerType === 'store' ? 'stores' : 'manufacturers', language)}</Text>

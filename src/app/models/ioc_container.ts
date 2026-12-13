@@ -86,10 +86,11 @@ class ProviderAwareDatabase extends Database {
   addFactoryAsync(input: any) { return this.supabaseProviders.addFactory(input); }
   updateFactoryAsync(factoryId: string, input: any) { return this.supabaseProviders.updateFactory(factoryId, input); }
   setFactoryStatusAsync(factoryId: string, status: 'active' | 'inactive') { return this.supabaseProviders.setFactoryStatus(factoryId, status); }
-  createOrderAsync(items: any[]) { return this.supabaseProviders.createOrderAsync(items); }
+  createOrderAsync(items: any[], requestKey: string, notes?: string) { return this.supabaseProviders.createOrderAsync(items, requestKey, notes); }
   approveOrderAsync(orderId: string) { return this.supabaseProviders.approveOrderAsync(orderId); }
-  rejectOrderAsync(orderId: string) { return this.supabaseProviders.rejectOrderAsync(orderId); }
+  rejectOrderAsync(orderId: string, reason: string) { return this.supabaseProviders.rejectOrderAsync(orderId, reason); }
   completeOrderAsync(orderId: string) { return this.supabaseProviders.completeOrderAsync(orderId); }
+  cancelOrderAsync(orderId: string) { return this.supabaseProviders.cancelOrderAsync(orderId); }
   getAllOrdersAsync() { return this.supabaseProviders.getAllOrdersAsync(); }
   getOwnOrdersAsync(pharmacistId: string) { return this.supabaseProviders.getOwnOrdersAsync(pharmacistId); }
   getOrderByIdAsync(orderId: string) { return this.supabaseProviders.getOrderByIdAsync(orderId); }
@@ -121,6 +122,9 @@ class ProviderAwareDatabase extends Database {
   }
   getEligibleManufacturerPageAsync(search: string, offset = 0, pageSize = 25) {
     return this.supabaseProviders.getEligibleManufacturerPage(search, offset, pageSize);
+  }
+  getOfferByProviderProductAsync(providerId: string, productId: string) {
+    return this.supabaseProviders.getOfferByProviderProduct(providerId, productId);
   }
 }
 

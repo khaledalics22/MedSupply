@@ -12,9 +12,9 @@ type AppStateContextValue = {
   language: LanguageCode;
   setLanguage: (language: LanguageCode) => void;
   cart: CartItem[];
-  addToCart: (productId: string, quantity?: number) => Promise<void>;
-  updateQuantity: (productId: string, quantity: number) => Promise<void>;
-  removeFromCart: (productId: string) => void;
+  addToCart: (providerId: string, productId: string, quantity?: number) => Promise<void>;
+  updateQuantity: (providerId: string, productId: string, quantity: number) => Promise<void>;
+  removeFromCart: (providerId: string, productId: string) => void;
   refreshCartPricing: () => Promise<CheckoutValidationIssue[]>;
   cartTotal: number;
   cartCount: number;
@@ -29,8 +29,9 @@ type AppStateContextValue = {
   favoriteStores: string[];
   toggleFavoriteStore: (storeId: string) => void;
   approveOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
-  rejectOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
+  rejectOrder: (orderId: string, reason: string) => Promise<{ success: boolean; errors: string[] }>;
   completeOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
+  cancelOrder: (orderId: string) => Promise<{ success: boolean; errors: string[] }>;
   reorderOrder: (orderId: string) => Promise<{
     added: Array<{ productName: string; quantity: number }>;
     limited: Array<{ productName: string; requested: number; added: number; available: number }>;
@@ -65,6 +66,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ordersError, setOrdersError] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<string[]>([]);
 
+  const orderRequestKeyRef = useRef<string | null>(null);
+  const orderRequestFingerprintRef = useRef<string | null>(null);
+
   const enqueueCartMutation = <T,>(operation: () => Promise<T> | T): Promise<T> => {
     cartMutationPending.current += 1;
     setCartMutating(true);
@@ -81,32 +85,35 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setCart(next);
   };
 
-  const addToCart = (productId: string, quantity = 1) => enqueueCartMutation(async () => {
+  const addToCart = (providerId: string, productId: string, quantity = 1) => enqueueCartMutation(async () => {
+    if (!providerId || !productId) throw new Error('Provider and product identity are required');
     const database = iocContainer.getDatabase();
-    const product = await database.getProductByIdAsync(productId);
+    const product = await iocContainer.getSupabaseProviders().getOfferByProviderProduct(providerId, productId);
     if (!product || !product.isAvailable || product.stockQuantity <= 0 || quantity > product.stockQuantity) {
       throw new Error('Requested product is unavailable');
     }
 
     const provider = product.sellerType === 'store'
-      ? await database.getStoreByIdAsync(product.sellerId)
-      : await database.getFactoryByIdAsync(product.sellerId);
+      ? await database.getStoreByIdAsync(providerId)
+      : await database.getFactoryByIdAsync(providerId);
     if (!provider || provider.status !== 'active') throw new Error('The product provider is currently inactive');
 
     const previous = cartRef.current;
-    const existing = previous.find((item) => item.productId === productId);
+    const existing = previous.find((item) => item.sellerId === providerId && item.productId === productId);
     if (existing) {
       if (existing.quantity + quantity > product.stockQuantity) throw new Error('Requested quantity exceeds available stock');
-      commitCart(previous.map((item) => item.productId === productId ? { ...item, quantity: item.quantity + quantity } : item));
+      commitCart(previous.map((item) => item.sellerId === providerId && item.productId === productId
+        ? { ...item, quantity: item.quantity + quantity }
+        : item));
       return;
     }
 
     const item: CartItem = {
-      id: `cart-${product.id}-${Date.now()}`,
+      id: `cart-${providerId}-${productId}-${Date.now()}`,
       sellerType: product.sellerType,
-      sellerId: product.sellerId,
+      sellerId: providerId,
       sellerName: provider.name,
-      productId: product.id,
+      productId,
       quantity,
       unitPrice: product.pharmacyPriceAfterDiscount,
       discountPercentage: product.discountPercentage,
@@ -123,29 +130,30 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     commitCart([...previous, item]);
   });
 
-  const updateQuantity = (productId: string, quantity: number) => enqueueCartMutation(async () => {
+  const updateQuantity = (providerId: string, productId: string, quantity: number) => enqueueCartMutation(async () => {
+    if (!providerId || !productId) return;
     if (quantity < 0) return;
     if (quantity === 0) {
-      commitCart(cartRef.current.filter((item) => item.productId !== productId));
+      commitCart(cartRef.current.filter((item) => !(item.sellerId === providerId && item.productId === productId)));
       return;
     }
 
     const database = iocContainer.getDatabase();
-    const product = await database.getProductByIdAsync(productId);
+    const product = await iocContainer.getSupabaseProviders().getOfferByProviderProduct(providerId, productId);
     if (!product || !product.isAvailable || quantity > product.stockQuantity) throw new Error('Requested quantity exceeds available stock');
 
     const provider = product.sellerType === 'store'
-      ? await database.getStoreByIdAsync(product.sellerId)
-      : await database.getFactoryByIdAsync(product.sellerId);
+      ? await database.getStoreByIdAsync(providerId)
+      : await database.getFactoryByIdAsync(providerId);
     if (!provider || provider.status !== 'active') throw new Error('The product provider is currently inactive');
 
-    commitCart(cartRef.current.map((item) => item.productId === productId
-      ? { ...item, quantity, unitPrice: product.pharmacyPriceAfterDiscount, discountPercentage: product.discountPercentage, consumerPrice: product.consumerPrice, pharmacyPriceAtPurchase: product.pharmacyPriceAfterDiscount }
+    commitCart(cartRef.current.map((item) => item.sellerId === providerId && item.productId === productId
+      ? { ...item, quantity, unitPrice: product.pharmacyPriceAfterDiscount, discountPercentage: product.discountPercentage, consumerPrice: product.consumerPrice, pharmacyPriceAtPurchase: product.pharmacyPriceAfterDiscount, product }
       : item));
   });
 
-  const removeFromCart = (productId: string) => enqueueCartMutation(() => {
-    commitCart(cartRef.current.filter((item) => item.productId !== productId));
+  const removeFromCart = (providerId: string, productId: string) => enqueueCartMutation(() => {
+    commitCart(cartRef.current.filter((item) => !(item.sellerId === providerId && item.productId === productId)));
   });
 
   const refreshCartPricing = (): Promise<CheckoutValidationIssue[]> => enqueueCartMutation(async () => {
@@ -153,7 +161,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const issues: CheckoutValidationIssue[] = [];
 
     const refreshed = await Promise.all(cartRef.current.map(async (item) => {
-      const product = await database.getProductByIdAsync(item.productId);
+      const product = await iocContainer.getSupabaseProviders().getOfferByProviderProduct(item.sellerId, item.productId);
       if (!product) {
         issues.push({ productId: item.productId, productName: item.productName, currentStock: 0, requestedQuantity: item.quantity, reason: 'unavailable' });
         return item;
@@ -203,12 +211,30 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     if (cartRef.current.length === 0) return { success: false, issues: [] };
 
     try {
-      const result = await iocContainer.getDatabase().createOrderAsync(
-        cartRef.current.map((item) => ({ productId: item.productId, quantity: item.quantity }))
-      );
+      const creationItems = cartRef.current.map((item) => {
+        if (!item.sellerId || !item.productId) throw new Error('Cart item is missing provider or product identity.');
+        return { providerId: item.sellerId, productId: item.productId, quantity: item.quantity };
+      });
+
+      const fingerprint = [...creationItems]
+        .sort((left, right) => left.providerId.localeCompare(right.providerId) || left.productId.localeCompare(right.productId))
+        .map((item) => `${item.providerId}:${item.productId}:${item.quantity}`)
+        .join('|');
+
+      if (!orderRequestKeyRef.current || orderRequestFingerprintRef.current !== fingerprint) {
+        orderRequestKeyRef.current = generateRequestKey();
+        orderRequestFingerprintRef.current = fingerprint;
+      }
+
+      const requestKey = orderRequestKeyRef.current;
+      if (!requestKey) throw new Error('Unable to generate order request key.');
+
+      const result = await iocContainer.getDatabase().createOrderAsync(creationItems, requestKey);
 
       const order: Order = {
         id: result.orderId,
+        requestKey: result.requestKey,
+        notes: result.notes,
         customerName: user?.fullName,
         pharmacistId: user?.id,
         items: cartRef.current.map((item) => ({
@@ -230,8 +256,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         totalItems: result.totalQuantity,
         totalDiscount: result.discountAmount,
         totalPrice: result.totalAmount,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
+        subtotalAmount: result.subtotalAmount,
+        lineCount: result.lineCount,
+        status: result.status,
+        createdAt: result.createdAt ?? new Date().toISOString(),
+        approvedAt: undefined,
+        confirmedAt: undefined,
+        rejectedAt: undefined,
+        completedAt: undefined,
+        cancelledAt: undefined,
       };
 
       setOrders((previous) => [order, ...previous]);
@@ -239,6 +272,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         void iocContainer.getDatabase().getOwnOrdersAsync(user.id).then((persisted) => setOrders(persisted)).catch(() => undefined);
       }
       commitCart([]);
+      orderRequestKeyRef.current = null;
+      orderRequestFingerprintRef.current = null;
       return { success: true, issues: [], orderId: result.orderId };
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Unable to create order.';
@@ -292,14 +327,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const rejectOrder = async (orderId: string): Promise<{ success: boolean; errors: string[] }> => {
+  const rejectOrder = async (orderId: string, reason: string): Promise<{ success: boolean; errors: string[] }> => {
     try {
-      const result = await iocContainer.getDatabase().rejectOrderAsync(orderId);
+      const trimmedReason = reason.trim();
+      if (!trimmedReason) return { success: false, errors: ['A rejection reason is required'] };
+      if (trimmedReason.length > 2000) return { success: false, errors: ['The rejection reason is too long'] };
+      const result = await iocContainer.getDatabase().rejectOrderAsync(orderId, trimmedReason);
+      const persistedReason = result.rejectionReason ?? trimmedReason;
       setOrders((previous) => previous.map((item) => item.id === result.orderId
-        ? { ...item, status: 'rejected', rejectionReason: t('rejectedByAdministrator', language), rejectedAt: new Date().toISOString() }
+        ? { ...item, status: 'rejected', rejectionReason: persistedReason, rejectedAt: new Date().toISOString() }
         : item));
       if (user?.id && user.role === 'pharmacist') {
         const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
+        setOrders(persisted);
+      } else if (user?.role === 'admin') {
+        const persisted = await iocContainer.getDatabase().getAllOrdersAsync();
         setOrders(persisted);
       }
       return { success: true, errors: [] };
@@ -324,6 +366,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const cancelOrder = async (orderId: string): Promise<{ success: boolean; errors: string[] }> => {
+    try {
+      const result = await iocContainer.getDatabase().cancelOrderAsync(orderId);
+      if (user?.id && user.role === 'pharmacist') {
+        const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
+        setOrders(persisted);
+      } else {
+        setOrders((previous) => previous.map((item) => item.id === result.orderId
+          ? { ...item, status: 'cancelled', cancelledAt: new Date().toISOString() }
+          : item));
+      }
+      setOrdersError('');
+      return { success: true, errors: [] };
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Unable to cancel order.';
+      return { success: false, errors: [message] };
+    }
+  };
+
   const reorderOrder = (orderId: string): Promise<{
     added: Array<{ productName: string; quantity: number }>;
     limited: Array<{ productName: string; requested: number; added: number; available: number }>;
@@ -340,7 +401,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     let next = cartRef.current.map((item) => ({ ...item }));
 
     const promises = order.items.map(async (line) => {
-      const product = await database.getProductByIdAsync(line.productId);
+      const product = await iocContainer.getSupabaseProviders().getOfferByProviderProduct(line.sellerId, line.productId);
       if (!product) { report.skipped.push({ productName: line.productName, reason: 'Product no longer exists' }); return; }
       if (!product.isAvailable || product.stockQuantity <= 0) { report.skipped.push({ productName: line.productName, reason: 'Product is inactive or out of stock' }); return; }
 
@@ -349,13 +410,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         : await database.getFactoryByIdAsync(product.sellerId);
       if (!provider || provider.status !== 'active') { report.skipped.push({ productName: line.productName, reason: product.sellerType === 'store' ? 'Store is inactive' : 'Manufacturer is inactive' }); return; }
 
-      const existing = next.find((item) => item.productId === product.id);
+      const existing = next.find((item) => item.sellerId === line.sellerId && item.productId === product.id);
       const existingQuantity = existing?.quantity ?? 0;
       const quantityToAdd = Math.max(0, Math.min(line.quantity, product.stockQuantity - existingQuantity));
 
       if (quantityToAdd <= 0) { report.limited.push({ productName: line.productName, requested: line.quantity, added: 0, available: product.stockQuantity }); return; }
 
-      if (existing) next = next.map((item) => item.productId === product.id ? { ...item, quantity: item.quantity + quantityToAdd } : item);
+      if (existing) next = next.map((item) => item.sellerId === line.sellerId && item.productId === product.id
+        ? { ...item, quantity: item.quantity + quantityToAdd }
+        : item);
       else next = [...next, {
         id: `cart-${product.id}-${Date.now()}`,
         sellerType: product.sellerType,
@@ -414,7 +477,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       } finally {
         setOrdersLoading(false);
       }
-    }, createOrder, approveOrder, rejectOrder, completeOrder, favoriteStores, toggleFavoriteStore, reorderOrder,
+    }, createOrder, approveOrder, rejectOrder, completeOrder, cancelOrder, favoriteStores, toggleFavoriteStore, reorderOrder,
     favoriteProducts, toggleFavoriteProduct, isFavoriteProduct: (productId) => favoriteProducts.includes(productId),
     cartMutating,
   }), [language, cart, cartCount, cartTotal, notifications, unreadNotifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating]);
@@ -573,4 +636,15 @@ function parseFavoriteProductIds(stored: string | null): string[] {
     if (commaSeparated.length > 0) return commaSeparated;
   }
   return [];
+}
+
+function generateRequestKey(): string {
+  const cryptoApi = globalThis as typeof globalThis & { crypto?: { randomUUID?: () => string } };
+  if (cryptoApi.crypto?.randomUUID) return cryptoApi.crypto.randomUUID();
+  const template = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx';
+  return template.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
 }

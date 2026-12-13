@@ -222,7 +222,7 @@ export default function StoreDetailLayout({
                 )
                 .map((product) => {
                   const cartItem = cart.find(
-                    (entry) => entry.productId === product.id,
+                    (entry) => entry.sellerId === store.id && entry.productId === product.id,
                   );
                   return (
                     <ProductCard
@@ -235,15 +235,17 @@ export default function StoreDetailLayout({
                       isFavorite={favoriteProducts.includes(product.id)}
                       onToggleFavorite={() => toggleFavoriteProduct(product.id)}
                       onPress={() => onProductSelected?.(product.id)}
-                      onAddToCart={() => addToCart(product.id, 1)}
+                      onAddToCart={() => addToCart(store.id, product.id, 1)}
                       onIncreaseQuantity={() =>
                         updateQuantity(
+                          store.id,
                           product.id,
                           (cartItem?.quantity ?? 0) + 1,
                         )
                       }
                       onDecreaseQuantity={() =>
                         updateQuantity(
+                          store.id,
                           product.id,
                           (cartItem?.quantity ?? 1) - 1,
                         )

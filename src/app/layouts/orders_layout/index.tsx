@@ -1,5 +1,6 @@
 import {
   FlatList,
+  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -22,7 +23,7 @@ export default function OrdersLayout({
   language: LanguageCode;
   onBack: () => void;
 }) {
-  const { orders, ordersLoading, ordersError, refreshOrders, reorderOrder } =
+  const { orders, ordersLoading, ordersError, refreshOrders, reorderOrder, cancelOrder } =
     useAppState();
   const { user } = useAuthState();
   const [tab, setTab] = useState<
@@ -30,6 +31,9 @@ export default function OrdersLayout({
   >("all");
   const [reorderFeedback, setReorderFeedback] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [cancelVisible, setCancelVisible] = useState(false);
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelFeedback, setCancelFeedback] = useState('');
   const isArabic = language === "ar";
   const textDirection = isArabic ? "rtl" : "ltr";
   const textAlign = isArabic ? "right" : "left";
@@ -293,6 +297,15 @@ export default function OrdersLayout({
               </View>
             );
           })}
+          {selectedOrder.status === 'pending' ? (
+            <TouchableOpacity
+              style={styles.cancelOrderButton}
+              disabled={cancelSubmitting}
+              onPress={() => { setCancelFeedback(''); setCancelVisible(true); }}
+            >
+              <Text style={styles.cancelOrderText}>{t('cancel', language)}</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.reorderButton}
             onPress={async () => {
@@ -322,6 +335,38 @@ export default function OrdersLayout({
             <Text style={styles.reorderText}>{t("reorder", language)}</Text>
           </TouchableOpacity>
         </ScrollView>
+        <Modal visible={cancelVisible} transparent animationType="fade" onRequestClose={() => { if (!cancelSubmitting) setCancelVisible(false); }}>
+          <View style={styles.cancelModalBackdrop}>
+            <View style={styles.cancelModalCard}>
+              <Text style={[styles.cancelModalTitle, { textAlign, writingDirection: textDirection }]}>{t('cancel', language)}</Text>
+              {cancelFeedback ? <Text style={[styles.cancelModalText, { textAlign, writingDirection: textDirection }]}>{cancelFeedback}</Text> : null}
+              <View style={[styles.cancelModalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+                <TouchableOpacity style={styles.cancelModalSecondary} disabled={cancelSubmitting} onPress={() => setCancelVisible(false)}>
+                  <Text style={styles.cancelModalSecondaryText}>{t('cancel', language)}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.cancelModalPrimary}
+                  disabled={cancelSubmitting}
+                  onPress={async () => {
+                    if (cancelSubmitting) return;
+                    setCancelSubmitting(true);
+                    setCancelFeedback('');
+                    const result = await cancelOrder(selectedOrder.id);
+                    setCancelSubmitting(false);
+                    if (result.success) {
+                      setCancelVisible(false);
+                      await refreshOrders();
+                    } else {
+                      setCancelFeedback(result.errors[0] ?? t('unableLoadOrderFallback', language));
+                    }
+                  }}
+                >
+                  <Text style={styles.cancelModalPrimaryText}>{cancelSubmitting ? t('saving', language) : t('confirm', language)}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   }
@@ -452,6 +497,9 @@ export default function OrdersLayout({
             <Text style={styles.total}>
               {item.totalPrice.toFixed(2)} {currency}
             </Text>
+            {item.status === 'rejected' && item.rejectionReason ? (
+              <Text style={[styles.reasonText, { textAlign, writingDirection: textDirection }]}>{t('rejectionReason', language)}: {item.rejectionReason}</Text>
+            ) : null}
           </TouchableOpacity>
         )}
       />

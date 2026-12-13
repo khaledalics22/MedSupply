@@ -26,6 +26,37 @@ import {
   type ManufacturerPage,
 } from './data_types';
 
+export type StockStatusName = 'available' | 'low_stock' | 'out_of_stock';
+
+export function getStockStatus(stockQuantity: number, isAvailable: boolean): StockStatusName {
+  if (!isAvailable || stockQuantity <= 0) return 'out_of_stock';
+  if (stockQuantity <= 5) return 'low_stock';
+  return 'available';
+}
+
+export function roundCurrency(value: number): number {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+export function calculatePharmacistPrice(consumerPrice: number, discountPercentage: number): number {
+  const cents = Math.round(consumerPrice * 100);
+  const discountCents = Math.round(cents * discountPercentage / 100);
+  return Math.round(cents - discountCents) / 100;
+}
+
+export function normalizeProductDosage(value: string): string {
+  return value.trim().replace(/\s+/g, '').replace(/milligrams?/gi, 'mg').replace(/grams?/gi, 'g').replace(/milliliters?/gi, 'ml').toLowerCase();
+}
+
+export function normalizeProductName(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function normalizeProductKey(name: string, dosage?: string): string {
+  const normalizedDosage = (dosage ?? '').trim().replace(/\s+/g, '').replace(/milligrams?/gi, 'mg').replace(/grams?/gi, 'g').replace(/milliliters?/gi, 'ml').toLowerCase();
+  return `${normalizeProductName(name)}|${normalizedDosage}`;
+}
+
 export abstract class Database {
   abstract getAdvertisements(): Advertisement[];
   abstract getSpecialties(): Specialty[];
@@ -63,13 +94,14 @@ export abstract class Database {
   abstract findProviderProductDuplicate(providerType: ProducerType, providerId: string, name: string, dosage: string, excludeProductId?: string): Product | undefined;
   abstract validateOrderStock(lines: OrderLineSnapshot[]): string[];
   abstract approveAndDeductOrderStock(lines: OrderLineSnapshot[]): { success: boolean; errors: string[] };
-  abstract createOrderAsync(items: OrderCreationItem[]): Promise<OrderCreationResult>;
+  abstract createOrderAsync(items: OrderCreationItem[], requestKey: string, notes?: string): Promise<OrderCreationResult>;
   abstract getAllOrdersAsync(): Promise<Order[]>;
   abstract getOwnOrdersAsync(pharmacistId: string): Promise<Order[]>;
   abstract getOrderByIdAsync(orderId: string): Promise<Order | undefined>;
   abstract approveOrderAsync(orderId: string): Promise<OrderActionResult>;
-  abstract rejectOrderAsync(orderId: string): Promise<OrderActionResult>;
+  abstract rejectOrderAsync(orderId: string, reason: string): Promise<OrderActionResult>;
   abstract completeOrderAsync(orderId: string): Promise<OrderActionResult>;
+  abstract cancelOrderAsync(orderId: string): Promise<OrderActionResult>;
 
   abstract getStoresAsync(includeInactive?: boolean): Promise<Store[]>;
   abstract getActiveStoresAsync(): Promise<Store[]>;
@@ -540,11 +572,14 @@ export class MockDatabase extends Database {
   async approveOrderAsync(orderId: string): Promise<OrderActionResult> {
     throw new Error('Mock order approval is unavailable. Use Supabase approve_order in production.');
   }
-  async rejectOrderAsync(orderId: string): Promise<OrderActionResult> {
+  async rejectOrderAsync(orderId: string, reason: string): Promise<OrderActionResult> {
     throw new Error('Mock order rejection is unavailable. Use Supabase reject_order in production.');
   }
   async completeOrderAsync(orderId: string): Promise<OrderActionResult> {
     throw new Error('Mock order completion is unavailable. Use Supabase complete_order in production.');
+  }
+  async cancelOrderAsync(orderId: string): Promise<OrderActionResult> {
+    throw new Error('Mock order cancellation is unavailable. Use Supabase cancel_order in production.');
   }
 
   // Async methods
@@ -590,42 +625,10 @@ export class MockDatabase extends Database {
     const factory = this.setFactoryStatus(factoryId, status);
     return new Promise((resolve) => setTimeout(() => resolve(factory), 100));
   }
-}
-
-export default function DatabaseModule() { return null; }
-
-const mockDatabase = new MockDatabase();
-
-export const iocContainer = {
-  getDatabase: () => mockDatabase,
-};
-
-export function normalizeProductName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-export function normalizeProductDosage(value: string): string {
-  return value.trim().replace(/\s+/g, '').replace(/milligrams?/gi, 'mg').replace(/grams?/gi, 'g').replace(/milliliters?/gi, 'ml').toLowerCase();
-}
-
-export function normalizeProductKey(name: string, dosage?: string): string {
-  return `${normalizeProductName(name)}|${normalizeProductDosage(dosage ?? '')}`;
-}
-
-export function roundCurrency(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
-export function calculatePharmacistPrice(consumerPrice: number, discountPercentage: number): number {
-  if (!Number.isFinite(consumerPrice) || consumerPrice <= 0) return 0;
-  if (!Number.isFinite(discountPercentage) || discountPercentage < 0 || discountPercentage > 100) return 0;
-  return roundCurrency(consumerPrice * (1 - discountPercentage / 100));
-}
-
-export const LOW_STOCK_THRESHOLD = 5;
-
-export function getStockStatus(stockQuantity: number, isAvailable: boolean): 'available' | 'low_stock' | 'out_of_stock' {
-  if (stockQuantity <= 0 || !isAvailable) return 'out_of_stock';
-  if (stockQuantity <= LOW_STOCK_THRESHOLD) return 'low_stock';
-  return 'available';
+  async getOfferByProviderProductAsync(providerId: string, productId: string): Promise<Product | undefined> {
+    const product = this.getProductById(productId);
+    if (!product) return undefined;
+    if (product.sellerId !== providerId) return undefined;
+    return product;
+  }
 }

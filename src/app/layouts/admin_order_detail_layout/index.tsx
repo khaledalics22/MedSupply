@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import type { Order, OrderLineSnapshot } from '../../models/data_types';
 import { iocContainer } from '../../models/ioc_container';
@@ -17,6 +17,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionFeedback, setActionFeedback] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
   const { approveOrder, rejectOrder, completeOrder, language } = useAppState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
@@ -50,6 +51,17 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
 
   const submitAction = async () => {
     if (!actionType || submitting) return;
+    if (actionType === 'reject') {
+      const trimmedReason = rejectionReason.trim();
+      if (!trimmedReason) {
+        setActionError(t('rejectionReasonRequired', language));
+        return;
+      }
+      if (trimmedReason.length > 2000) {
+        setActionError(t('unableRejectOrder', language));
+        return;
+      }
+    }
     setSubmitting(true);
     setActionError('');
     setActionFeedback('');
@@ -58,14 +70,15 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
       const result = selectedAction === 'approve'
         ? await approveOrder(order.id)
         : selectedAction === 'reject'
-          ? await rejectOrder(order.id)
+          ? await rejectOrder(order.id, rejectionReason)
           : await completeOrder(order.id);
       if (!result.success) {
         console.warn('[AdminOrderDetail] Order action failed', result.errors);
-        setActionError(t('unableLoadOrderFallback', language));
+        setActionError(result.errors.join('\n') || t('unableLoadOrderFallback', language));
         return;
       }
       setActionType(null);
+      setRejectionReason('');
       setActionFeedback(selectedAction === 'approve' ? t('orderApprovedSuccess', language) : selectedAction === 'reject' ? t('orderRejectedSuccess', language) : t('orderCompletedSuccess', language));
       setRefreshVersion((value) => value + 1);
     } finally {
@@ -128,18 +141,23 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
           </View>;
         })}
 
-        {order.status === 'confirmed' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+        {order.status === 'pending' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+          <TouchableOpacity style={styles.rejectButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setRejectionReason(''); setActionType('reject'); }}><Text style={[styles.rejectText, { textAlign, writingDirection: textDirection }]}>{t('reject', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setRejectionReason(''); setActionType('approve'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('approve', language)}</Text></TouchableOpacity>
+        </View> : order.status === 'confirmed' ? <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           <TouchableOpacity style={styles.approveButton} disabled={submitting} onPress={() => { setActionError(''); setActionFeedback(''); setActionType('complete'); }}><Text style={[styles.approveText, { textAlign, writingDirection: textDirection }]}>{t('completeOrder', language)}</Text></TouchableOpacity>
         </View> : null}
       </ScrollView>
 
-      <Modal visible={actionType !== null} transparent animationType="fade" onRequestClose={() => { if (!submitting) setActionType(null); }}>
+      <Modal visible={actionType !== null} transparent animationType="fade" onRequestClose={() => { if (!submitting) { setActionType(null); setRejectionReason(''); } }}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={[styles.modalTitle, { textAlign, writingDirection: textDirection }]}>{actionType === 'approve' ? t('approveEntireOrder', language) : actionType === 'reject' ? t('rejectEntireOrder', language) : t('completeEntireOrder', language)}</Text>
             <Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{actionType === 'approve' ? t('approveOrderStatus', language) : actionType === 'reject' ? t('rejectOrderStatus', language) : t('completeOrderStatus', language)}</Text>
+            {actionError ? <Text style={[styles.errorText, { textAlign, writingDirection: textDirection }]}>{actionError}</Text> : null}
+            {actionType === 'reject' ? <TextInput style={[styles.reasonInput, { textAlign, writingDirection: textDirection }]} placeholder={t('rejectionReason', language)} value={rejectionReason} onChangeText={(value) => { setRejectionReason(value); if (actionError) setActionError(''); }} multiline /> : null}
             <View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-              <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => setActionType(null)}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('cancel', language)}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.cancelButton} disabled={submitting} onPress={() => { setActionType(null); setRejectionReason(''); setActionError(''); }}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('cancel', language)}</Text></TouchableOpacity>
               <TouchableOpacity style={actionType === 'reject' ? styles.confirmReject : actionType === 'complete' ? styles.confirmComplete : styles.confirmApprove} disabled={submitting} onPress={() => void submitAction()}><Text style={[styles.confirmText, { textAlign, writingDirection: textDirection }]}>{submitting ? t('submitting', language) : actionType === 'approve' ? t('approve', language) : actionType === 'reject' ? t('reject', language) : t('complete', language)}</Text></TouchableOpacity>
             </View>
           </View>

@@ -103,7 +103,7 @@ export default function FactoryDetailLayout({
         <SearchBar value={productQuery} onChangeText={setProductQuery} placeholder={t('searchManufacturerProducts', language)} />
         <View style={styles.listWrap}>
           {products.map((product) => {
-            const cartItem = cart.find((entry) => entry.productId === product.id);
+            const cartItem = cart.find((entry) => entry.sellerId === factory.id && entry.productId === product.id);
             const isFavorite = favoriteProducts.includes(product.id);
             return (
               <ProductCard
@@ -115,9 +115,9 @@ export default function FactoryDetailLayout({
                 maxQuantity={product.stockQuantity}
                 isFavorite={isFavorite}
                 onPress={() => onProductSelected?.(product.id)}
-                onAddToCart={() => addToCart(product.id, 1)}
-                onIncreaseQuantity={() => updateQuantity(product.id, (cartItem?.quantity ?? 0) + 1)}
-                onDecreaseQuantity={() => updateQuantity(product.id, (cartItem?.quantity ?? 1) - 1)}
+                onAddToCart={() => addToCart(factory.id, product.id, 1)}
+                onIncreaseQuantity={() => updateQuantity(factory.id, product.id, (cartItem?.quantity ?? 0) + 1)}
+                onDecreaseQuantity={() => updateQuantity(factory.id, product.id, (cartItem?.quantity ?? 1) - 1)}
                 onToggleFavorite={() => toggleFavoriteProduct(product.id)}
               />
             );
