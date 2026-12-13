@@ -98,6 +98,18 @@ class ProviderAwareDatabase extends Database {
   getAdminProductOverviewAsync(offset: number, filters: import('./data_types').AdminProductOverviewFilters, pageSize = 25) {
     return this.supabaseProviders.getAdminProductOverview(offset, filters, pageSize);
   }
+  getBestPriceOffersAsync(offset: number, search?: string, pageSize = 25) {
+    return this.supabaseProviders.getBestPriceOffers(offset, search, pageSize);
+  }
+  searchCatalogProductsAsync(search: string, offset = 0, pageSize = 25) {
+    return this.supabaseProviders.searchCatalogProducts(search, offset, pageSize);
+  }
+  searchEligibleOffersAsync(search: string, offset = 0, pageSize = 25) {
+    return this.supabaseProviders.searchEligibleOffers(search, offset, pageSize);
+  }
+  searchProductAlternativesAsync(sourceProductId: string, offset = 0, pageSize = 25) {
+    return this.supabaseProviders.searchProductAlternatives(sourceProductId, offset, pageSize);
+  }
 }
 
 export const iocContainer = IoCContainer.getInstance();

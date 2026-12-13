@@ -18,6 +18,10 @@ import {
   type DeliveryCoverage,
   type AdminProductOverviewFilters,
   type AdminProductOverviewPage,
+  type BestPriceOfferPage,
+  type AlternativeSearchPage,
+  type CatalogSearchPage,
+  type SearchOfferPage,
 } from './data_types';
 
 export abstract class Database {
@@ -91,6 +95,11 @@ export abstract class Database {
   abstract getStoreDeliveryCoverageAsync(storeId: string): Promise<DeliveryCoverage[]>;
   abstract getManufacturerDeliveryCoverageAsync(manufacturerId: string): Promise<DeliveryCoverage[]>;
   abstract getAdminProductOverviewAsync(offset: number, filters: AdminProductOverviewFilters, pageSize?: number): Promise<AdminProductOverviewPage>;
+  abstract getBestPriceOffersAsync(offset: number, search?: string, pageSize?: number): Promise<BestPriceOfferPage>;
+
+  abstract searchCatalogProductsAsync(search: string, offset?: number, pageSize?: number): Promise<CatalogSearchPage>;
+  abstract searchEligibleOffersAsync(search: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
+  abstract searchProductAlternativesAsync(sourceProductId: string, offset?: number, pageSize?: number): Promise<AlternativeSearchPage>;
 }
 
 export class MockDatabase extends Database {
@@ -481,6 +490,18 @@ export class MockDatabase extends Database {
   async getManufacturerDeliveryCoverageAsync(_manufacturerId: string): Promise<DeliveryCoverage[]> { return []; }
   async getAdminProductOverviewAsync(_offset: number, _filters: AdminProductOverviewFilters, _pageSize = 25): Promise<AdminProductOverviewPage> {
     return { products: [], categories: [], storeNames: {}, manufacturerNames: {}, nextOffset: 0, hasMore: false };
+  }
+  async getBestPriceOffersAsync(_offset: number, _search?: string, _pageSize?: number): Promise<BestPriceOfferPage> {
+    return { products: [], nextOffset: 0, hasMore: false };
+  }
+  async searchCatalogProductsAsync(_search: string, _offset = 0, _pageSize = 25): Promise<CatalogSearchPage> {
+    return { products: [], nextOffset: 0, hasMore: false };
+  }
+  async searchEligibleOffersAsync(_search: string, _offset = 0, _pageSize = 25): Promise<SearchOfferPage> {
+    return { offers: [], nextOffset: 0, hasMore: false };
+  }
+  async searchProductAlternativesAsync(_sourceProductId: string, _offset = 0, _pageSize = 25): Promise<AlternativeSearchPage> {
+    return { products: [], nextOffset: 0, hasMore: false };
   }
 
   // Async order methods

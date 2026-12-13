@@ -15,6 +15,7 @@ import OrdersLayout from './layouts/orders_layout';
 import ProductDetailLayout from './layouts/product_detail_layout';
 import ProfileLayout from './layouts/profile_layout';
 import Search from './layouts/search_layout';
+import type { SearchMode } from './layouts/search_layout/unified_search';
 import StoreDetailLayout from './layouts/store_detail_layout';
 import BestPricesLayout from './layouts/best_prices_layout';
 import SpecialtyLayout from './layouts/specialty_layout';
@@ -32,7 +33,7 @@ import ManufacturerFormLayout from './layouts/manufacturer_form_layout';
 import AdminManufacturerDetailLayout from './layouts/admin_manufacturer_detail_layout';
 import { iocContainer } from './models/ioc_container';
 import ProductFormLayout from './layouts/product_form_layout';
-import { ProducerType, type Product } from './models/data_types';
+import { ProducerType, type CatalogSearchProduct, type Product } from './models/data_types';
 
 import { CategoryType, Item, ItemType } from './utils/types';
 import AdminOrdersLayout from './layouts/admin_orders_layout';
@@ -99,6 +100,9 @@ function AppContent() {
   const insets = useSafeAreaInsets();
   const lastScrollY = useRef(0);
   const { language, setLanguage, cartCount, unreadNotifications } = useAppState();
+  const [searchMode, setSearchMode] = useState<SearchMode>('offers');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchSourceProduct, setSearchSourceProduct] = useState<CatalogSearchProduct | null>(null);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
@@ -186,8 +190,7 @@ function AppContent() {
     }
 
     if (tab === 'search') {
-      return <Search language={language} notificationsCount={unreadNotifications} categoryType={undefined} onProductSelected={(productId) => setSelectedProductId(productId)} onItemSelected={(item) => setSelectedItem(item)} onNotificationsPress={() => setShowNotifications(true)} />;
-
+      return <Search language={language} initialMode={searchMode} initialQuery={searchQuery} initialSourceProduct={searchSourceProduct} onModeChange={setSearchMode} onQueryChange={setSearchQuery} onSourceProductChange={setSearchSourceProduct} onProductSelected={(productId) => setSelectedProductId(productId)} />;
     }
 
     if (tab === 'orders') return <OrdersLayout language={language} onBack={() => setTab('home')} />;

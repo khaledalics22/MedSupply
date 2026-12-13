@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+/*
 import { FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import ProductCard from '../../components/product_card';
@@ -208,3 +209,6 @@ export default function Search({ language, onProductSelected }: SearchProps) {
     </View>
   );
 }
+*/
+export { default } from './unified_search';
+export type { SearchMode } from './unified_search';

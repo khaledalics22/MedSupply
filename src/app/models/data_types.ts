@@ -19,6 +19,7 @@ export interface Product {
   stockQuantity: number;
   isAvailable: boolean;
   expiryDate?: string;
+  activeIngredientIds?: string[];
 }
 
 export interface Specialty {
@@ -263,6 +264,87 @@ export interface AdminProductOverviewPage {
   categories: Specialty[];
   storeNames: Record<string, string>;
   manufacturerNames: Record<string, string>;
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface BestPriceOfferPage {
+  products: Product[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface SearchOffer {
+  providerId: string;
+  providerName: string;
+  providerType: 'store' | 'manufacturer';
+  productId: string;
+  productName: string;
+  arabicName?: string;
+  strength?: string;
+  dosage?: string;
+  packageSize?: string;
+  barcode?: string;
+  description?: string;
+  uses?: string;
+  certification?: string;
+  category?: string;
+  activeIngredientIds: string[];
+  activeIngredientNames: string[];
+  consumerPrice: number;
+  discountPercentage: number;
+  pharmacistPrice: number;
+  stockQuantity: number;
+  isAvailable: boolean;
+}
+
+export interface SearchOfferPage {
+  offers: SearchOffer[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface CatalogOfferSummary {
+  providerId: string;
+  providerName: string;
+  providerType: 'store' | 'manufacturer';
+  consumerPrice: number;
+  discountPercentage: number;
+  pharmacistPrice: number;
+  stockQuantity: number;
+  isAvailable: boolean;
+}
+
+export interface CatalogSearchProduct {
+  id: string;
+  name: string;
+  arabicName?: string;
+  description?: string;
+  dosage?: string;
+  strength?: string;
+  packageSize?: string;
+  barcode?: string;
+  uses?: string;
+  certification?: string;
+  category?: string;
+  activeIngredientIds: string[];
+  activeIngredientNames: string[];
+  availableOfferCount: number;
+  availableOffers: CatalogOfferSummary[];
+}
+
+export interface CatalogSearchPage {
+  products: CatalogSearchProduct[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface AlternativeSearchProduct extends CatalogSearchProduct {
+  matchLevel: 1;
+}
+
+export interface AlternativeSearchPage {
+  products: AlternativeSearchProduct[];
   nextOffset: number;
   hasMore: boolean;
 }
