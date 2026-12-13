@@ -23,6 +23,7 @@ import {
   type CatalogSearchPage,
   type SearchOfferPage,
   type StorePage,
+  type ManufacturerPage,
 } from './data_types';
 
 export abstract class Database {
@@ -105,6 +106,7 @@ export abstract class Database {
   abstract getProductCategoriesAsync(): Promise<Specialty[]>;
   abstract getCategoryOffersAsync(category: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
   abstract getEligibleStorePageAsync(search: string, offset?: number, pageSize?: number): Promise<StorePage>;
+  abstract getEligibleManufacturerPageAsync(search: string, offset?: number, pageSize?: number): Promise<ManufacturerPage>;
 }
 
 export class MockDatabase extends Database {
@@ -516,6 +518,9 @@ export class MockDatabase extends Database {
   }
   async getEligibleStorePageAsync(_search: string, _offset = 0, _pageSize = 25): Promise<StorePage> {
     return { stores: [], nextOffset: 0, hasMore: false };
+  }
+  async getEligibleManufacturerPageAsync(_search: string, _offset = 0, _pageSize = 25): Promise<ManufacturerPage> {
+    return { manufacturers: [], nextOffset: 0, hasMore: false };
   }
 
   // Async order methods

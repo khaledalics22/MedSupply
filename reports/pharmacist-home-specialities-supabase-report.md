@@ -101,6 +101,8 @@ No tables, columns, indexes, enums, RLS policies, or existing RPCs are created o
 - Selecting another category passes that exact category name to `getCategoryOffersAsync`; the RPC canonicalizes it and matches `medsupply_canon(products.category)`, so the selected speciality/category receives only offers whose products belong to that category.
 - Back navigation returns to the existing category grid; the expected selected-category detail state is cleared by the existing root back flow.
 
+- Pull-to-refresh reloads the eligible categories in the existing two-column Specialities grid, matching the Best Prices refresh pattern.
+
 ## Supabase relationships
 
 - `product_offers.provider_id -> providers.id`

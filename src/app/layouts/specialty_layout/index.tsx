@@ -32,6 +32,10 @@ export default function SpecialtyLayout({ language, onBack, onSpecialtySelected 
     return () => { active = false; };
   }, [database, refreshVersion]);
 
+  const refresh = () => {
+    setRefreshVersion((value) => value + 1);
+  };
+
   return (
     <View style={styles.container}>
       <AppHeader language={language} onBack={onBack} title={t('specialties', language)} />
@@ -60,6 +64,8 @@ export default function SpecialtyLayout({ language, onBack, onSpecialtySelected 
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.gridContent, { paddingBottom: 16 + insets.bottom + 62 }]}
         columnWrapperStyle={styles.gridRow}
+        refreshing={loading && specialties.length > 0}
+        onRefresh={refresh}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => onSpecialtySelected(item.id)} style={styles.cardWrapper}>
             <View style={styles.card}>

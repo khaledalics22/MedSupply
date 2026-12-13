@@ -24,6 +24,7 @@ import type {
   SearchOffer,
   SearchOfferPage,
   StorePage,
+  ManufacturerPage,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -220,9 +221,43 @@ export class SupabaseProviderDatabase {
     if (!client) throw new Error('Supabase is not configured.');
     const eligibility = await this.getDeliveryEligibility();
     if (eligibility.mode === 'filtered' && !eligibility.manufacturerIds.has(manufacturerId)) return [];
-    const { data, error } = await client.from('provider_products').select('*').eq('manufacturer_id', manufacturerId).is('deleted_at', null).order('name');
+
+    const { data, error } = await client.rpc('list_eligible_offers', {
+      p_search: null,
+      p_limit: 200,
+      p_offset: 0,
+    });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    return (data ?? []).map((row) => this.mapProduct(row));
+
+    return (data ?? [])
+      .map((raw: unknown): Product | null => {
+        const row = raw as Record<string, unknown>;
+        if (String(row.provider_id ?? '') !== manufacturerId) return null;
+        const consumerPrice = Number(row.consumer_price ?? 0);
+        const discount = Number(row.discount_percentage ?? 0);
+        const pharmacyPrice = row.pharmacist_price == null ? calculatePharmacistPrice(consumerPrice, discount) : Number(row.pharmacist_price);
+        return {
+          id: String(row.product_id),
+          name: String(row.product_name ?? ''),
+          description: row.description == null ? undefined : String(row.description),
+          image: undefined,
+          specialtyId: 'general',
+          sellerType: ProducerType.Manufacturer,
+          sellerId: manufacturerId,
+          manufacturer: String(row.provider_name ?? '') || undefined,
+          dosage: row.dosage == null ? undefined : String(row.dosage),
+          packageSize: row.package_size == null ? undefined : String(row.package_size),
+          variant: row.strength == null ? undefined : String(row.strength),
+          form: undefined,
+          consumerPrice,
+          discountPercentage: discount,
+          pharmacyPriceAfterDiscount: pharmacyPrice,
+          stockQuantity: Number(row.stock_quantity ?? 0),
+          isAvailable: true,
+          activeIngredientIds: Array.isArray(row.active_ingredient_ids) ? row.active_ingredient_ids.map((id) => String(id)) : [],
+        } as Product;
+      })
+      .filter((product: Product | null): product is Product => product !== null);
   }
 
   async getProductById(productId: string): Promise<Product | undefined> {
@@ -384,28 +419,45 @@ export class SupabaseProviderDatabase {
   async getFactories(includeInactive = true): Promise<Factory[]> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    let query = client.from('manufacturers').select('*').is('deleted_at', null).order('name');
+    if (!includeInactive) {
+      const eligibility = await this.getDeliveryEligibility();
+      if (eligibility.mode === 'filtered') {
+        const page = await this.getEligibleManufacturerPage('', 0, 100);
+        return page.manufacturers;
+      }
+    }
+
+    let query = client.from('providers').select('*').eq('provider_type', 'manufacturer').is('deleted_at', null).order('name');
     if (!includeInactive) query = query.eq('status', 'active');
     const { data, error } = await query;
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-
-    let rows = data ?? [];
-    if (!includeInactive) {
-      const eligibility = await this.getDeliveryEligibility();
-      if (eligibility.mode === 'filtered') rows = rows.filter((row) => eligibility.manufacturerIds.has(String(row.id)));
-    }
-    return rows.map((row) => this.mapFactory(row));
+    return (data ?? []).map((row) => this.mapFactory(row));
   }
 
   async getFactoryById(factoryId: string): Promise<Factory | undefined> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-    const { data, error } = await client.from('manufacturers').select('*').eq('id', factoryId).is('deleted_at', null).maybeSingle();
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-    if (!data) return undefined;
     const eligibility = await this.getDeliveryEligibility();
-    if (eligibility.mode === 'filtered' && !eligibility.manufacturerIds.has(String(data.id))) return undefined;
-    return this.mapFactory(data);
+
+    if (eligibility.mode === 'filtered') {
+      const { data, error } = await client.rpc('list_eligible_providers');
+      if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+      const raw = (data ?? []).find((row: unknown) => {
+        const provider = row as Record<string, unknown>;
+        return String(provider.id ?? '') === factoryId && String(provider.provider_type ?? '') === 'manufacturer';
+      }) as Record<string, unknown> | undefined;
+      return raw ? this.mapFactory(raw) : undefined;
+    }
+
+    const { data, error } = await client
+      .from('providers')
+      .select('*')
+      .eq('id', factoryId)
+      .eq('provider_type', 'manufacturer')
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    return data ? this.mapFactory(data) : undefined;
   }
 
   async addFactory(input: ManufacturerInput): Promise<Factory> {
@@ -984,14 +1036,7 @@ export class SupabaseProviderDatabase {
         .map((value) => String(value).toLowerCase())
         .join(' ');
       const rpcMissing = (code === 'PGRST202' || code === '42883')
-        && errorContext.includes('search_eligible_offers')
-        && (
-          code === '42883'
-          || errorContext.includes('p_search')
-          || errorContext.includes('p_limit')
-          || errorContext.includes('p_offset')
-          || errorContext.includes('function')
-        );
+        && errorContext.includes('search_eligible_offers');
 
       if (rpcMissing) {
         const legacyResult = await client.rpc('list_eligible_offers', {
@@ -1270,6 +1315,73 @@ export class SupabaseProviderDatabase {
     const stores = pageRows.map((row) => this.mapStore(row));
 
     return { stores, nextOffset: safeOffset + pageRows.length, hasMore };
+  }
+
+  async getEligibleManufacturerPage(search: string, offset = 0, pageSize = 25): Promise<ManufacturerPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const limit = Math.max(1, Math.min(pageSize, 100));
+    const safeOffset = Math.max(0, offset);
+    const normalizedSearch = search.trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const newRpcResult = await client.rpc('list_eligible_manufacturers', {
+      p_search: search.trim() || null,
+      p_limit: limit + 1,
+      p_offset: safeOffset,
+    });
+
+    let data: unknown[] | null = newRpcResult.data as unknown[] | null;
+    let error = newRpcResult.error;
+
+    if (error) {
+      const code = String(error.code ?? '').toUpperCase();
+      const errorWithContext = error as typeof error & { details?: unknown; hint?: unknown };
+      const errorContext = [error.message, errorWithContext.details, errorWithContext.hint]
+        .filter((value) => value != null)
+        .map((value) => String(value).toLowerCase())
+        .join(' ');
+      const rpcMissing = (code === 'PGRST202' || code === '42883')
+        && errorContext.includes('list_eligible_manufacturers');
+
+      if (rpcMissing) {
+        const eligibility = await this.getDeliveryEligibility();
+        if (eligibility.mode === 'admin') {
+          const fallbackResult = await client
+            .from('providers')
+            .select('*')
+            .eq('provider_type', 'manufacturer')
+            .eq('status', 'active')
+            .is('deleted_at', null)
+            .order('name', { ascending: true })
+            .order('id', { ascending: true });
+          data = fallbackResult.data as unknown[] | null;
+          error = fallbackResult.error;
+        } else {
+          const fallbackResult = await client.rpc('list_eligible_providers');
+          data = (fallbackResult.data as unknown[] | null)?.filter((raw) => {
+            const row = raw as Record<string, unknown>;
+            return String(row.provider_type ?? '') === 'manufacturer';
+          }) ?? [];
+          error = fallbackResult.error;
+        }
+      }
+    }
+
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+    let rows = (data ?? []) as Record<string, unknown>[];
+    if (normalizedSearch) {
+      rows = rows.filter((row) => String(row.name ?? '').toLowerCase().replace(/\s+/g, ' ').includes(normalizedSearch));
+    }
+    rows = [...rows].sort((left, right) =>
+      String(left.name ?? '').localeCompare(String(right.name ?? ''))
+      || String(left.id ?? '').localeCompare(String(right.id ?? '')));
+
+    const hasMore = rows.length > safeOffset + limit;
+    const pageRows = rows.slice(safeOffset, safeOffset + limit);
+    const manufacturers: Factory[] = pageRows.map((row) => this.mapFactory(row));
+
+    return { manufacturers, nextOffset: safeOffset + pageRows.length, hasMore };
   }
 }
 

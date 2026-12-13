@@ -354,3 +354,9 @@ export interface StorePage {
   nextOffset: number;
   hasMore: boolean;
 }
+
+export interface ManufacturerPage {
+  manufacturers: Factory[];
+  nextOffset: number;
+  hasMore: boolean;
+}
