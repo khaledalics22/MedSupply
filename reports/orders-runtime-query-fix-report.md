@@ -22,25 +22,26 @@ The pharmacist orders loading path queried `order_provider_groups`, a relation t
 Updated `MedSupply/src/app/models/supabase_database.ts` to:
 
 1. Select base order rows without `order_provider_groups`.
-2. Fetch matching rows directly from `order_items`.
-3. Fetch provider names and types when permitted.
+2. Fetch matching rows directly from `order_items` using the current snapshot columns.
+3. Fetch provider metadata when permitted, without converting provider restriction into an order-load failure.
 4. Hydrate the existing `Order` mapping shape from item snapshots.
-5. Use item snapshot provider names and a safe `store` fallback when provider metadata is restricted or unavailable.
+5. Use item snapshot provider names and a safe `store` fallback when provider metadata is unavailable.
 
-This keeps the existing `mapOrder()` behavior unchanged and avoids changing UI, navigation, i18n, or order business rules.
+A concrete missing `hydrateOrders` method was also restored. It previously caused `getAllOrdersAsync`, `getOwnOrdersAsync`, and `getOrderByIdAsync` to reference an undefined private method.
 
 ## Validation
 
-- VS Code diagnostics: no errors in `supabase_database.ts`, `app_state.tsx`, or `orders_layout/index.tsx`.
+- `./node_modules/.bin/tsc --noEmit` passes with no TypeScript errors.
+- VS Code diagnostics: no errors in `supabase_database.ts`, `app_state.tsx`, or the orders layouts.
 - No app process was started or launched.
 - No tests or test files were created.
-- A terminal `npx tsc --noEmit` attempt could not run because the available host runtime libraries are incompatible with the installed Node binary. This is an environment limitation, not a reported source diagnostic.
+- The source fix is statically verified only; live Supabase order retrieval was not tested.
 
 ## Remaining Runtime Verification
 
-The user should reload Metro or refresh the web app once. The `[DIAG][orders] getOwnOrdersAsync returned` and subsequent completion logs should replace the query failure if the direct `orders`/`order_items` queries succeed.
+Reload or refresh the app manually. The `[DIAG][orders] getOwnOrdersAsync returned` log should appear if direct `orders` and `order_items` queries succeed.
 
-Because provider metadata may be subject to RLS, provider snapshots remain available as a fallback. Actual runtime success still requires verification against the deployed Supabase schema and session permissions.
+Provider metadata remains optional; order provider/name snapshots remain the fallback. Actual runtime success still depends on deployed order RLS and the authenticated Pharmacist session.
 
 ## Files Changed
 

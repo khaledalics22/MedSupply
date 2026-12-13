@@ -110,6 +110,12 @@ class ProviderAwareDatabase extends Database {
   searchProductAlternativesAsync(sourceProductId: string, offset = 0, pageSize = 25) {
     return this.supabaseProviders.searchProductAlternatives(sourceProductId, offset, pageSize);
   }
+  getProductCategoriesAsync() {
+    return this.supabaseProviders.getProductCategories();
+  }
+  getCategoryOffersAsync(category: string, offset = 0, pageSize = 25) {
+    return this.supabaseProviders.getCategoryOffers(category, offset, pageSize);
+  }
 }
 
 export const iocContainer = IoCContainer.getInstance();

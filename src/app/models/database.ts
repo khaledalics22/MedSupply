@@ -100,6 +100,9 @@ export abstract class Database {
   abstract searchCatalogProductsAsync(search: string, offset?: number, pageSize?: number): Promise<CatalogSearchPage>;
   abstract searchEligibleOffersAsync(search: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
   abstract searchProductAlternativesAsync(sourceProductId: string, offset?: number, pageSize?: number): Promise<AlternativeSearchPage>;
+
+  abstract getProductCategoriesAsync(): Promise<Specialty[]>;
+  abstract getCategoryOffersAsync(category: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
 }
 
 export class MockDatabase extends Database {
@@ -502,6 +505,12 @@ export class MockDatabase extends Database {
   }
   async searchProductAlternativesAsync(_sourceProductId: string, _offset = 0, _pageSize = 25): Promise<AlternativeSearchPage> {
     return { products: [], nextOffset: 0, hasMore: false };
+  }
+  async getProductCategoriesAsync(): Promise<Specialty[]> {
+    return [];
+  }
+  async getCategoryOffersAsync(category: string, _offset?: number, _pageSize?: number): Promise<SearchOfferPage> {
+    return { offers: [], nextOffset: 0, hasMore: false };
   }
 
   // Async order methods

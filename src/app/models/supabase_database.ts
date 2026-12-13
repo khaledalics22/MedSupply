@@ -1100,82 +1100,153 @@ export class SupabaseProviderDatabase {
     return { products, nextOffset: safeOffset + pageRows.length, hasMore };
   }
 
+  async getProductCategories(): Promise<Specialty[]> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('list_product_categories');
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+    return (data ?? [])
+      .map((row: unknown) => {
+        const raw = row as Record<string, unknown>;
+        const category = String(raw.category ?? '').trim();
+        return category
+          ? { id: category, name: category, description: '', image: '', isActive: true }
+          : null;
+      })
+      .filter((category: Specialty | null): category is Specialty => category !== null);
+  }
+
+  async getCategoryOffers(category: string, offset = 0, pageSize = 25): Promise<SearchOfferPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const limit = Math.max(1, Math.min(pageSize, 100));
+    const safeOffset = Math.max(0, offset);
+    const { data, error } = await client.rpc('list_category_eligible_offers', {
+      p_category: category,
+      p_limit: limit + 1,
+      p_offset: safeOffset,
+    });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const offers: SearchOffer[] = pageRows.map((row) => {
+      const consumerPrice = Number(row.consumer_price ?? 0);
+      const discountPercentage = Number(row.discount_percentage ?? 0);
+      const pharmacistPrice = row.pharmacist_price == null
+        ? calculatePharmacistPrice(consumerPrice, discountPercentage)
+        : Number(row.pharmacist_price);
+      return {
+        providerId: String(row.provider_id ?? ''),
+        providerName: String(row.provider_name ?? ''),
+        providerType: String(row.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
+        productId: String(row.product_id ?? ''),
+        productName: String(row.product_name ?? ''),
+        arabicName: row.arabic_name == null ? undefined : String(row.arabic_name),
+        strength: row.strength == null ? undefined : String(row.strength),
+        dosage: row.dosage == null ? undefined : String(row.dosage),
+        packageSize: row.package_size == null ? undefined : String(row.package_size),
+        barcode: row.barcode == null ? undefined : String(row.barcode),
+        description: row.description == null ? undefined : String(row.description),
+        uses: row.uses == null ? undefined : String(row.uses),
+        certification: row.certification == null ? undefined : String(row.certification),
+        category: row.category == null ? undefined : String(row.category),
+        activeIngredientIds: Array.isArray(row.active_ingredient_ids) ? row.active_ingredient_ids.map((id) => String(id)) : [],
+        activeIngredientNames: Array.isArray(row.active_ingredient_names) ? row.active_ingredient_names.map((name) => String(name)) : [],
+        consumerPrice,
+        discountPercentage,
+        pharmacistPrice,
+        stockQuantity: Number(row.stock_quantity ?? 0),
+        isAvailable: Boolean(row.is_available),
+      };
+    });
+
+    return { offers, nextOffset: safeOffset + pageRows.length, hasMore };
+  }
+
   private async hydrateOrders(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+    if (rows.length === 0) return [];
+
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
 
-    const orderIds = rows.map((row) => String(row.id)).filter(Boolean);
+    const orderIds = Array.from(new Set(rows.map((row) => String(row.id)).filter(Boolean)));
     if (orderIds.length === 0) return rows;
 
-    const { data: itemRows, error: itemsError } = await client
+    const { data: itemRows, error: itemError } = await client
       .from('order_items')
       .select('order_id,provider_id,product_id,quantity,product_name_snapshot,provider_name_snapshot,strength_snapshot,dosage_snapshot,package_size_snapshot,consumer_price_snapshot,discount_percentage_snapshot,pharmacist_price_snapshot,line_total')
-      .in('order_id', orderIds);
-    if (itemsError) throw new Error(`${itemsError.code ?? 'DB_ERROR'}: ${itemsError.message}`);
+      .in('order_id', orderIds)
+      .order('provider_id', { ascending: true })
+      .order('product_id', { ascending: true });
+
+    if (itemError) throw new Error(`${itemError.code ?? 'DB_ERROR'}: ${itemError.message}`);
 
     const providerIds = Array.from(new Set((itemRows ?? []).map((item) => String(item.provider_id)).filter(Boolean)));
-    const providerMap = new Map<string, { name: string; type: 'store' | 'manufacturer' }>();
+    const providerMap = new Map<string, Record<string, unknown>>();
 
     if (providerIds.length > 0) {
-      const { data: providerRows, error: providersError } = await client
+      const { data: providerRows, error: providerError } = await client
         .from('providers')
-        .select('id,name,provider_type')
+        .select('id,name,provider_type,status,deleted_at')
         .in('id', providerIds);
-      if (!providersError) {
+
+      if (!providerError) {
         for (const provider of providerRows ?? []) {
-          providerMap.set(String(provider.id), {
-            name: String(provider.name ?? 'Unknown provider'),
-            type: String(provider.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
-          });
+          providerMap.set(String(provider.id), provider as unknown as Record<string, unknown>);
         }
       }
     }
 
-    return rows.map((row) => {
-      const orderId = String(row.id);
-      const rowsForOrder = (itemRows ?? []).filter((item) => String(item.order_id) === orderId);
-      const providerGroups = new Map<string, Record<string, unknown>>();
+    const itemsByOrder = new Map<string, Record<string, unknown>[]>();
+    for (const rawItem of itemRows ?? []) {
+      const item = rawItem as Record<string, unknown>;
+      const orderId = String(item.order_id);
+      const existing = itemsByOrder.get(orderId) ?? [];
+      existing.push(item);
+      itemsByOrder.set(orderId, existing);
+    }
 
-      for (const item of rowsForOrder) {
+    return rows.map((order) => {
+      const orderId = String(order.id);
+      const groupsByProvider = new Map<string, Record<string, unknown>>();
+
+      for (const item of itemsByOrder.get(orderId) ?? []) {
         const providerId = String(item.provider_id);
-        const provider = providerMap.get(providerId);
-        const providerName = provider?.name ?? String(item.provider_name_snapshot ?? 'Unknown provider');
-        const providerType = provider?.type ?? 'store';
-        const key = `${providerType}-${providerId}`;
-
-        let group = providerGroups.get(key);
+        let group = groupsByProvider.get(providerId);
         if (!group) {
+          const provider = providerMap.get(providerId);
           group = {
-            provider_name: providerName,
-            provider_type: providerType,
-            store_id: providerType === 'store' ? providerId : null,
-            manufacturer_id: providerType === 'manufacturer' ? providerId : null,
-            order_items: [],
+            store_id: provider?.provider_type === 'manufacturer' ? undefined : providerId,
+            manufacturer_id: provider?.provider_type === 'manufacturer' ? providerId : undefined,
+            provider_name: String(item.provider_name_snapshot ?? provider?.name ?? 'Unknown provider'),
+            provider_type: provider?.provider_type === 'manufacturer' ? 'manufacturer' : 'store',
+            minimum_order_value_snapshot: 0,
+            order_items: [] as Record<string, unknown>[],
           };
-          providerGroups.set(key, group);
+          groupsByProvider.set(providerId, group);
         }
 
-        const quantity = Number(item.quantity ?? 0);
-        const consumerPrice = Number(item.consumer_price_snapshot ?? 0);
-        const pharmacistPrice = Number(item.pharmacist_price_snapshot ?? 0);
-        const orderItems = group.order_items as Record<string, unknown>[];
-        orderItems.push({
+        const itemRowsForGroup = group.order_items as Record<string, unknown>[];
+        itemRowsForGroup.push({
           product_id: item.product_id,
           product_name: item.product_name_snapshot,
           dosage: item.dosage_snapshot,
           package_size: item.package_size_snapshot,
           variant: item.strength_snapshot,
-          consumer_unit_price: consumerPrice,
+          final_unit_price: item.pharmacist_price_snapshot,
           discount_percentage: item.discount_percentage_snapshot,
-          quantity,
+          quantity: item.quantity,
           line_subtotal_after_discount: item.line_total,
-          final_unit_price: pharmacistPrice,
+          consumer_unit_price: item.consumer_price_snapshot,
         });
       }
 
       return {
-        ...row,
-        order_provider_groups: Array.from(providerGroups.values()),
+        ...order,
+        order_provider_groups: Array.from(groupsByProvider.values()),
       };
     });
   }
