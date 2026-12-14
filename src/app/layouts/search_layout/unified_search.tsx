@@ -255,7 +255,7 @@ export default function UnifiedSearch({
       consumerPrice: firstOffer?.consumerPrice ?? 0,
       discountPercentage: firstOffer?.discountPercentage ?? 0,
       pharmacyPriceAfterDiscount: firstOffer?.pharmacistPrice ?? 0,
-      stockQuantity: firstOffer?.stockQuantity ?? 0,
+      stockQuantity: firstOffer?.stockQuantity ?? null,
       isAvailable: item.availableOfferCount > 0,
       activeIngredientIds: item.activeIngredientIds,
     };

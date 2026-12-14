@@ -26,6 +26,8 @@ import type {
   SearchOfferPage,
   StorePage,
   ManufacturerPage,
+  BulkOfferImportRow,
+  BulkOfferImportResult,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -132,7 +134,8 @@ export class SupabaseProviderDatabase {
       variant: row.variant ? String(row.variant) : undefined, barcode: row.barcode ? String(row.barcode) : undefined,
       expiryDate: row.expiry_date ? String(row.expiry_date) : undefined,
       consumerPrice, discountPercentage: discount, pharmacyPriceAfterDiscount: pharmacyPrice,
-      stockQuantity: Number(row.stock_quantity ?? 0), isAvailable: Boolean(row.is_available),
+      stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+      isAvailable: Boolean(row.is_available),
     };
   }
 
@@ -294,7 +297,7 @@ export class SupabaseProviderDatabase {
           consumerPrice,
           discountPercentage: discount,
           pharmacyPriceAfterDiscount: pharmacyPrice,
-          stockQuantity: Number(row.stock_quantity ?? 0),
+          stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
           isAvailable: true,
           activeIngredientIds: Array.isArray(row.active_ingredient_ids)
             ? row.active_ingredient_ids.map((id) => String(id))
@@ -947,7 +950,7 @@ export class SupabaseProviderDatabase {
             consumerPrice: 0,
             discountPercentage: 0,
             pharmacyPriceAfterDiscount: 0,
-            stockQuantity: 0,
+            stockQuantity: null,
             isAvailable: false,
           });
         }
@@ -970,7 +973,7 @@ export class SupabaseProviderDatabase {
           consumerPrice: Number(offer.consumer_price ?? 0),
           discountPercentage: Number(offer.discount_percentage ?? 0),
           pharmacyPriceAfterDiscount: offer.pharmacist_price == null ? 0 : Number(offer.pharmacist_price),
-          stockQuantity: Number(offer.stock_quantity ?? 0),
+          stockQuantity: offer.stock_quantity == null ? null : Number(offer.stock_quantity),
           isAvailable: Boolean(offer.is_available),
         });
       }
@@ -979,8 +982,8 @@ export class SupabaseProviderDatabase {
     if (filters.sortMode === 'priceAsc') mapped.sort((left, right) => left.pharmacyPriceAfterDiscount - right.pharmacyPriceAfterDiscount);
     if (filters.sortMode === 'priceDesc') mapped.sort((left, right) => right.pharmacyPriceAfterDiscount - left.pharmacyPriceAfterDiscount);
     if (filters.sortMode === 'discount') mapped.sort((left, right) => right.discountPercentage - left.discountPercentage);
-    if (filters.sortMode === 'stockAsc') mapped.sort((left, right) => left.stockQuantity - right.stockQuantity);
-    if (filters.sortMode === 'stockDesc') mapped.sort((left, right) => right.stockQuantity - left.stockQuantity);
+    if (filters.sortMode === 'stockAsc') mapped.sort((left, right) => (left.stockQuantity ?? Number.MAX_SAFE_INTEGER) - (right.stockQuantity ?? Number.MAX_SAFE_INTEGER));
+    if (filters.sortMode === 'stockDesc') mapped.sort((left, right) => (right.stockQuantity ?? Number.MAX_SAFE_INTEGER) - (left.stockQuantity ?? Number.MAX_SAFE_INTEGER));
 
     const total = productResult.count ?? safeOffset + catalog.length;
     return {
@@ -1031,7 +1034,7 @@ export class SupabaseProviderDatabase {
         consumerPrice,
         discountPercentage: discount,
         pharmacyPriceAfterDiscount: pharmacyPrice,
-        stockQuantity: Number(raw.stock_quantity ?? 0),
+        stockQuantity: raw.stock_quantity == null ? null : Number(raw.stock_quantity),
         isAvailable: true,
         activeIngredientIds,
       } as Product;
@@ -1078,12 +1081,10 @@ export class SupabaseProviderDatabase {
           consumerPrice,
           discountPercentage,
           pharmacistPrice,
-          stockQuantity: Number(offer.stock_quantity ?? 0),
+          stockQuantity: offer.stock_quantity == null ? null : Number(offer.stock_quantity),
           isAvailable: Boolean(offer.is_available),
         };
       });
-      const ids = Array.isArray(row.active_ingredient_ids) ? row.active_ingredient_ids.map((id) => String(id)) : [];
-      const names = Array.isArray(row.active_ingredient_names) ? row.active_ingredient_names.map((name) => String(name)) : [];
       return {
         id: String(row.id),
         name: String(row.name ?? ''),
@@ -1096,8 +1097,8 @@ export class SupabaseProviderDatabase {
         uses: row.uses == null ? undefined : String(row.uses),
         certification: row.certification == null ? undefined : String(row.certification),
         category: row.category == null ? undefined : String(row.category),
-        activeIngredientIds: ids,
-        activeIngredientNames: names,
+        activeIngredientIds: Array.isArray(row.active_ingredient_ids) ? row.active_ingredient_ids.map((id) => String(id)) : [],
+        activeIngredientNames: Array.isArray(row.active_ingredient_names) ? row.active_ingredient_names.map((name) => String(name)) : [],
         availableOfferCount: Number(row.available_offer_count ?? availableOffers.length),
         availableOffers,
       };
@@ -1174,8 +1175,8 @@ export class SupabaseProviderDatabase {
         consumerPrice,
         discountPercentage,
         pharmacistPrice,
-        stockQuantity: Number(row.stock_quantity ?? 0),
-        isAvailable: row.is_available == null ? true : Boolean(row.is_available),
+        stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+        isAvailable: Boolean(row.is_available),
       };
     });
 
@@ -1213,7 +1214,7 @@ export class SupabaseProviderDatabase {
           consumerPrice,
           discountPercentage,
           pharmacistPrice,
-          stockQuantity: Number(offer.stock_quantity ?? 0),
+          stockQuantity: offer.stock_quantity == null ? null : Number(offer.stock_quantity),
           isAvailable: Boolean(offer.is_available),
         };
       });
@@ -1298,7 +1299,7 @@ export class SupabaseProviderDatabase {
         consumerPrice,
         discountPercentage,
         pharmacistPrice,
-        stockQuantity: Number(row.stock_quantity ?? 0),
+        stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
         isAvailable: Boolean(row.is_available),
       };
     });
@@ -1398,7 +1399,7 @@ export class SupabaseProviderDatabase {
     const safeOffset = Math.max(0, offset);
     const { data, error } = await client.rpc('list_eligible_stores', {
       p_search: search.trim() || null,
-      p_limit: limit + 1,
+      p_limit: limit +  1,
       p_offset: safeOffset,
     });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
@@ -1519,7 +1520,7 @@ export class SupabaseProviderDatabase {
           consumerPrice,
           discountPercentage: discount,
           pharmacyPriceAfterDiscount: pharmacyPrice,
-          stockQuantity: Number(row.stock_quantity ?? 0),
+          stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
           isAvailable: true,
           activeIngredientIds: Array.isArray(row.active_ingredient_ids)
             ? row.active_ingredient_ids.map((id) => String(id))
@@ -1530,6 +1531,61 @@ export class SupabaseProviderDatabase {
       if (rows.length < limit) return undefined;
       offset += limit;
     }
+  }
+
+  async bulkUpsertProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const payload = offers.map((offer) => ({
+      product_id: offer.productId,
+      consumer_price: offer.consumerPrice,
+      discount_percentage: offer.discountPercentage,
+      stock_quantity: offer.stockQuantity,
+    }));
+    const { data, error } = await client.rpc('bulk_upsert_provider_offers', {
+      p_provider_id: providerId,
+      p_offers: payload,
+    });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    if (!data || typeof data !== 'object') throw new Error('Supabase did not return a bulk import result.');
+    const result = data as Record<string, unknown>;
+    return {
+      inserted: Number(result.inserted ?? 0),
+      updated: Number(result.updated ?? 0),
+      deleted: Number(result.deleted ?? 0),
+      retained: Number(result.retained ?? 0),
+      unavailable: Number(result.unavailable ?? 0),
+      unchanged: Number(result.unchanged ?? 0),
+      rejected: Number(result.rejected ?? 0),
+    };
+  }
+
+  async bulkReplaceProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    if (offers.length === 0) throw new Error('p_offers must contain at least one offer; use upsert to leave absent offers unchanged');
+    const payload = offers.map((offer) => ({
+      product_id: offer.productId,
+      consumer_price: offer.consumerPrice,
+      discount_percentage: offer.discountPercentage,
+      stock_quantity: offer.stockQuantity,
+    }));
+    const { data, error } = await client.rpc('bulk_replace_provider_offers', {
+      p_provider_id: providerId,
+      p_offers: payload,
+    });
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    if (!data || typeof data !== 'object') throw new Error('Supabase did not return a bulk import result.');
+    const result = data as Record<string, unknown>;
+    return {
+      inserted: Number(result.inserted ?? 0),
+      updated: Number(result.updated ?? 0),
+      deleted: Number(result.deleted ?? 0),
+      retained: Number(result.retained ?? 0),
+      unavailable: Number(result.unavailable ?? 0),
+      unchanged: Number(result.unchanged ?? 0),
+      rejected: Number(result.rejected ?? 0),
+    };
   }
 }
 

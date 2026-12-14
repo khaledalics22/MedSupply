@@ -93,7 +93,7 @@ export default function CartLayout({
               </View>
 
               {group.items.map((item) => {
-                const stock = item.product?.stockQuantity ?? 0;
+                const stock = item.product?.stockQuantity ?? null;
                 const consumerPrice =
                   item.consumerPrice ?? item.product?.consumerPrice ?? item.unitPrice;
                 return (
@@ -157,9 +157,9 @@ export default function CartLayout({
                           </TouchableOpacity>
                           <Text style={styles.qtyValue}>{item.quantity}</Text>
                           <TouchableOpacity
-                            disabled={item.quantity >= stock}
+                            disabled={stock !== null && item.quantity >= stock}
                             onPress={() => {
-                              if (item.quantity >= stock)
+                              if (stock !== null && item.quantity >= stock)
                                 setStockMessage(
                                   `${t('stockLimitReachedFor', language)} ${item.productName}. ${t('available', language)}: ${stock}`
                                 );
@@ -170,7 +170,7 @@ export default function CartLayout({
                             }}
                             style={[
                               styles.qtyButton,
-                              item.quantity >= stock && styles.qtyButtonDisabled,
+                              stock !== null && item.quantity >= stock && styles.qtyButtonDisabled,
                             ]}
                           >
                             <Text style={styles.qtyText}>+</Text>

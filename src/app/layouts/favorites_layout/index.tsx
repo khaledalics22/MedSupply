@@ -114,7 +114,7 @@ export default function FavoritesLayout({ language, onBack, onProductSelected }:
           const store = item.sellerType === 'store' ? storeLookup[item.sellerId] : undefined;
           const manufacturerName = item.sellerType === 'manufacturer' ? manufacturerLookup[item.sellerId]?.name : undefined;
           const providerActive = item.sellerType === 'store' ? storeLookup[item.sellerId]?.status === 'active' : manufacturerLookup[item.sellerId]?.status === 'active';
-          const unavailable = !item.isAvailable || item.stockQuantity <= 0 || !providerActive;
+          const unavailable = !item.isAvailable || (item.stockQuantity !== null && item.stockQuantity <= 0) || !providerActive;
           return (
             <View>
               {unavailable ? <View style={styles.unavailableNotice}><Text style={[styles.unavailableText, { textAlign, writingDirection: textDirection }]}>{t('favoritesUnavailableProvider', language)}</Text></View> : null}

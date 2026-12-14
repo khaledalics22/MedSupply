@@ -13,7 +13,7 @@ type Offer = {
   consumerPrice: number;
   pharmacistPrice: number;
   discountPercentage: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
   isAvailable: boolean;
 };
 
@@ -51,7 +51,7 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
             productId: String(row.product_id),
             productName: product?.name ? (isArabic && product.arabic_name ? String(product.arabic_name) : String(product.name)) : String(row.product_id),
             consumerPrice: Number(row.consumer_price ?? 0), pharmacistPrice: Number(row.pharmacist_price ?? 0),
-            discountPercentage: Number(row.discount_percentage ?? 0), stockQuantity: Number(row.stock_quantity ?? 0), isAvailable: Boolean(row.is_available),
+            discountPercentage: Number(row.discount_percentage ?? 0), stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity), isAvailable: Boolean(row.is_available),
           };
         }));
       } catch {

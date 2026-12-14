@@ -77,7 +77,7 @@ export default function Search({ language, onProductSelected }: SearchProps) {
   const items = useMemo(() => {
     let products = availableProducts.filter((product) => {
       if (providerType !== 'all' && product.sellerType !== providerType) return false;
-      if (!includeOutOfStock && (!product.isAvailable || product.stockQuantity <= 0)) return false;
+      if (!includeOutOfStock && (!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0))) return false;
 
       if (product.sellerType === 'store') {
         if (!stores.some((store) => store.id === product.sellerId && store.status === 'active')) return false;

@@ -14,7 +14,7 @@ export type ProductCardProps = {
   showStore?: boolean;
   showDiscount?: boolean;
   cartQuantity?: number;
-  maxQuantity?: number;
+  maxQuantity?: number | null;
   onPress?: () => void;
   onAddToCart?: () => void;
   onIncreaseQuantity?: () => void;
@@ -76,7 +76,7 @@ export default function ProductCard({
         {showDiscount && discount > 0 && <Text style={styles.discountBadge}>-{discount}%</Text>}
       </View>
 
-      {!product.isAvailable || product.stockQuantity <= 0 ? (
+      {!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0) ? (
         <View style={styles.unavailableButton}><Text style={[styles.unavailableText, { writingDirection: textDirection }]}>{t('outOfStock', language)}</Text></View>
       ) : cartQuantity > 0 && onDecreaseQuantity && onIncreaseQuantity ? (
         <View style={styles.quantityRow}>
@@ -84,8 +84,8 @@ export default function ProductCard({
           <Text style={styles.quantityValue}>{cartQuantity}</Text>
           <TouchableOpacity
             onPress={onIncreaseQuantity}
-            disabled={maxQuantity !== undefined && cartQuantity >= maxQuantity}
-            style={[styles.quantityButton, maxQuantity !== undefined && cartQuantity >= maxQuantity && styles.quantityButtonDisabled]}
+            disabled={maxQuantity !== null && maxQuantity !== undefined && cartQuantity >= maxQuantity}
+            style={[styles.quantityButton, maxQuantity !== null && maxQuantity !== undefined && cartQuantity >= maxQuantity && styles.quantityButtonDisabled]}
             activeOpacity={0.8}>
             <Text style={styles.quantityButtonText}>+</Text>
           </TouchableOpacity>

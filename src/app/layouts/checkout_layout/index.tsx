@@ -22,7 +22,7 @@ export default function CheckoutLayout({
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [changesReviewed, setChangesReviewed] = useState(false);
-  const [issues, setIssues] = useState<Array<{ productId: string; productName: string; currentStock: number; requestedQuantity: number; reason: string; oldConsumerPrice?: number; currentConsumerPrice?: number; oldPharmacistPrice?: number; currentPharmacistPrice?: number; oldDiscount?: number; currentDiscount?: number }>>([]);
+  const [issues, setIssues] = useState<Array<{ productId: string; productName: string; currentStock: number | null; requestedQuantity: number; reason: string; oldConsumerPrice?: number; currentConsumerPrice?: number; oldPharmacistPrice?: number; currentPharmacistPrice?: number; oldDiscount?: number; currentDiscount?: number }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const isArabic = language === 'ar';
@@ -72,7 +72,7 @@ export default function CheckoutLayout({
           <Text style={[styles.issuesTitle, { textAlign, writingDirection: textDirection }]}>{t('reviewCart', language)}</Text>
           {issues.map((issue) => (
             <Text key={`${issue.productName}-${issue.reason}`} style={[styles.issueText, { textAlign, writingDirection: textDirection }]}>
-              • {issue.productName}: {issue.reason === 'insufficient-stock' ? t('requestedAvailable', language, { requested: issue.requestedQuantity, available: issue.currentStock }) : issue.reason === 'inactive-provider' ? t('providerInactiveIssue', language) : issue.reason === 'inactive-product' ? t('inactiveProductIssue', language) : issue.reason === 'price-change' ? `${t('consumerPriceChanged', language, { old: issue.oldConsumerPrice?.toFixed(2) ?? '', current: issue.currentConsumerPrice?.toFixed(2) ?? '' })}; ${t('pharmacistPriceChanged', language, { old: issue.oldPharmacistPrice?.toFixed(2) ?? '', current: issue.currentPharmacistPrice?.toFixed(2) ?? '' })}` : issue.reason === 'discount-change' ? t('discountChanged', language, { old: issue.oldDiscount ?? 0, current: issue.currentDiscount ?? 0 }) : t('productUnavailableIssue', language)}
+              • {issue.productName}: {issue.reason === 'insufficient-stock' ? t('requestedAvailable', language, { requested: issue.requestedQuantity, available: issue.currentStock ?? 0 }) : issue.reason === 'inactive-provider' ? t('providerInactiveIssue', language) : issue.reason === 'inactive-product' ? t('inactiveProductIssue', language) : issue.reason === 'price-change' ? `${t('consumerPriceChanged', language, { old: issue.oldConsumerPrice?.toFixed(2) ?? '', current: issue.currentConsumerPrice?.toFixed(2) ?? '' })}; ${t('pharmacistPriceChanged', language, { old: issue.oldPharmacistPrice?.toFixed(2) ?? '', current: issue.currentPharmacistPrice?.toFixed(2) ?? '' })}` : issue.reason === 'discount-change' ? t('discountChanged', language, { old: issue.oldDiscount ?? 0, current: issue.currentDiscount ?? 0 }) : t('productUnavailableIssue', language)}
             </Text>
           ))}
         </View>

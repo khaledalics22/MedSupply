@@ -60,6 +60,12 @@ class ProviderAwareDatabase extends Database {
   addProviderProduct(providerType: any, providerId: string, input: any) { return this.mock.addProviderProduct(providerType, providerId, input); }
   updateProviderProduct(productId: string, input: any) { return this.mock.updateProviderProduct(productId, input); }
   setProviderProductStatus(productId: string, isAvailable: boolean) { return this.mock.setProviderProductStatus(productId, isAvailable); }
+  bulkUpsertProviderOffers(providerId: string, offers: import('./data_types').BulkOfferImportRow[]) {
+    return this.supabaseProviders.bulkUpsertProviderOffers(providerId, offers);
+  }
+  bulkReplaceProviderOffers(providerId: string, offers: import('./data_types').BulkOfferImportRow[]) {
+    return this.supabaseProviders.bulkReplaceProviderOffers(providerId, offers);
+  }
   findSimilarProviderProducts(providerType: any, providerId: string, name: string) { return this.mock.findSimilarProviderProducts(providerType, providerId, name); }
   findProviderProductDuplicate(providerType: any, providerId: string, name: string, dosage: string, excludeProductId?: string) { return this.mock.findProviderProductDuplicate(providerType, providerId, name, dosage, excludeProductId); }
   validateOrderStock(lines: any[]) { return this.mock.validateOrderStock(lines); }

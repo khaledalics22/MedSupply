@@ -16,7 +16,7 @@ type OfferRow = {
   consumerPrice: number;
   pharmacistPrice: number;
   discountPercentage: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
   isAvailable: boolean;
 };
 
@@ -73,7 +73,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
             consumerPrice: Number(row.consumer_price ?? 0),
             pharmacistPrice: Number(row.pharmacist_price ?? 0),
             discountPercentage: Number(row.discount_percentage ?? 0),
-            stockQuantity: Number(row.stock_quantity ?? 0),
+            stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
             isAvailable: Boolean(row.is_available),
           };
         });

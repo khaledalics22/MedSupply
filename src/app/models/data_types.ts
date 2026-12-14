@@ -16,7 +16,7 @@ export interface Product {
   consumerPrice: number;
   discountPercentage: number;
   pharmacyPriceAfterDiscount: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
   isAvailable: boolean;
   expiryDate?: string;
   activeIngredientIds?: string[];
@@ -208,7 +208,7 @@ export type StockStatus = 'available' | 'low_stock' | 'out_of_stock';
 export interface CheckoutValidationIssue {
   productId: string;
   productName: string;
-  currentStock: number;
+  currentStock: number | null;
   requestedQuantity: number;
   reason: 'inactive-product' | 'inactive-provider' | 'unavailable' | 'insufficient-stock' | 'price-change' | 'discount-change';
   oldConsumerPrice?: number;
@@ -307,7 +307,7 @@ export interface SearchOffer {
   consumerPrice: number;
   discountPercentage: number;
   pharmacistPrice: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
   isAvailable: boolean;
 }
 
@@ -324,7 +324,7 @@ export interface CatalogOfferSummary {
   consumerPrice: number;
   discountPercentage: number;
   pharmacistPrice: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
   isAvailable: boolean;
 }
 
@@ -372,4 +372,21 @@ export interface ManufacturerPage {
   manufacturers: Factory[];
   nextOffset: number;
   hasMore: boolean;
+}
+
+export interface BulkOfferImportRow {
+  productId: string;
+  consumerPrice: number;
+  discountPercentage: number;
+  stockQuantity: number | null;
+}
+
+export interface BulkOfferImportResult {
+  inserted: number;
+  updated: number;
+  deleted: number;
+  retained: number;
+  unavailable: number;
+  unchanged: number;
+  rejected: number;
 }

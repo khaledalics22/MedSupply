@@ -24,12 +24,15 @@ import {
   type SearchOfferPage,
   type StorePage,
   type ManufacturerPage,
+  type BulkOfferImportRow,
+  type BulkOfferImportResult,
 } from './data_types';
 
 export type StockStatusName = 'available' | 'low_stock' | 'out_of_stock';
 
-export function getStockStatus(stockQuantity: number, isAvailable: boolean): StockStatusName {
-  if (!isAvailable || stockQuantity <= 0) return 'out_of_stock';
+export function getStockStatus(stockQuantity: number | null, isAvailable: boolean): StockStatusName {
+  if (!isAvailable || stockQuantity === 0) return 'out_of_stock';
+  if (stockQuantity === null) return 'available';
   if (stockQuantity <= 5) return 'low_stock';
   return 'available';
 }
@@ -139,6 +142,8 @@ export abstract class Database {
   abstract getCategoryOffersAsync(category: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
   abstract getEligibleStorePageAsync(search: string, offset?: number, pageSize?: number): Promise<StorePage>;
   abstract getEligibleManufacturerPageAsync(search: string, offset?: number, pageSize?: number): Promise<ManufacturerPage>;
+  abstract bulkUpsertProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult>;
+  abstract bulkReplaceProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult>;
 }
 
 export class MockDatabase extends Database {
@@ -194,7 +199,7 @@ export class MockDatabase extends Database {
 
   private readonly pharmacies: Pharmacy[] = [];
 
-  private makeProduct(id: string, name: string, description: string, sellerId: string, sellerType: ProducerType, specialtyId: string, manufacturerId: string, manufacturer: string, dosage: string, packageSize: string, consumerPrice: number, discountPercentage: number, stockQuantity: number, isAvailable: boolean): Product {
+  private makeProduct(id: string, name: string, description: string, sellerId: string, sellerType: ProducerType, specialtyId: string, manufacturerId: string, manufacturer: string, dosage: string, packageSize: string, consumerPrice: number, discountPercentage: number, stockQuantity: number | null, isAvailable: boolean): Product {
     const pharmacyPriceAfterDiscount = this.calculatePrice(consumerPrice, discountPercentage);
     return {
       id, name, description,
@@ -223,7 +228,9 @@ export class MockDatabase extends Database {
   getProducts(): Product[] { return [...this.products]; }
   getAvailableProducts(): Product[] {
     return this.products.filter((product) => {
-      if (!product.isAvailable || product.stockQuantity <= 0) return false;
+      if (!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0)) {
+        return false;
+      }
       if (product.sellerType === ProducerType.Store) {
         const store = this.getStoreById(product.sellerId);
         if (!store || store.status !== 'active') return false;
@@ -338,7 +345,7 @@ export class MockDatabase extends Database {
 
   createCartItem(productId: string, quantity = 1): CartItem {
     const product = this.getProductById(productId);
-    if (!product || !product.isAvailable || product.stockQuantity < quantity) throw new Error('Requested product is unavailable');
+    if (!product || !product.isAvailable || (product.stockQuantity !== null && product.stockQuantity < quantity)) throw new Error('Requested product is unavailable');
 
     const seller = product.sellerType === ProducerType.Store
       ? this.getStoreById(product.sellerId)
@@ -369,8 +376,8 @@ export class MockDatabase extends Database {
 
   deductProductStock(productId: string, quantity: number): void {
     const product = this.getProductById(productId);
-    if (!product || !product.isAvailable || product.stockQuantity < quantity) throw new Error('Product stock validation failed');
-    product.stockQuantity -= quantity;
+    if (!product || !product.isAvailable || (product.stockQuantity !== null && product.stockQuantity < quantity)) throw new Error('Product stock validation failed');
+    if (product.stockQuantity !== null) product.stockQuantity -= quantity;
   }
 
   findProviderProductDuplicate(providerType: ProducerType, providerId: string, name: string, dosage: string, excludeProductId?: string): Product | undefined {
@@ -457,6 +464,12 @@ export class MockDatabase extends Database {
     this.products = this.products.map((product) => product.id === productId ? updated : product);
     return updated;
   }
+  bulkUpsertProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult> {
+    throw new Error('Mock bulk upsert is unavailable. Use Supabase bulk_upsert_provider_offers in production.');
+  }
+  bulkReplaceProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult> {
+    throw new Error('Mock bulk replace is unavailable. Use Supabase bulk_replace_provider_offers in production.');
+  }
 
   validateOrderStock(lines: OrderLineSnapshot[]): string[] {
     const errors: string[] = [];
@@ -476,7 +489,7 @@ export class MockDatabase extends Database {
         errors.push(`Product not found: ${productId}`);
         continue;
       }
-      if (!product.isAvailable || product.stockQuantity <= 0) {
+      if (!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0)) {
         errors.push(`${productId}: product is unavailable or out of stock`);
         continue;
       }
@@ -486,7 +499,7 @@ export class MockDatabase extends Database {
       if (product.sellerType === ProducerType.Manufacturer && this.getFactoryById(product.sellerId)?.status !== 'active') {
         errors.push(`${productId}: manufacturer provider is inactive`);
       }
-      if (product.stockQuantity < quantity) {
+      if (product.stockQuantity !== null && product.stockQuantity < quantity) {
         errors.push(`${productId}: requested ${quantity}, available ${product.stockQuantity}`);
       }
     }
@@ -503,7 +516,7 @@ export class MockDatabase extends Database {
 
     for (const [productId, quantity] of Object.entries(quantities)) {
       const product = this.getProductById(productId);
-      if (!product || !Number.isInteger(quantity) || quantity <= 0 || product.stockQuantity < quantity) {
+      if (!product || !Number.isInteger(quantity) || quantity <= 0 || (product.stockQuantity !== null && product.stockQuantity < quantity)) {
         return { success: false, errors: [`Atomic stock validation failed for ${productId}`] };
       }
     }
