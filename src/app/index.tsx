@@ -48,6 +48,7 @@ import ProviderManagementLayout from './layouts/provider_management_layout';
 import ProviderFormLayout from './layouts/provider_form_layout';
 import ProviderDetailsLayout from './layouts/provider_details_layout';
 import AdminOfferFormLayout from './layouts/admin_offer_form_layout';
+import AdminOfferExcelImportLayout from './layouts/admin_offer_excel_import_layout';
 
 function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
@@ -348,7 +349,8 @@ function RoleBasedApp() {
 
 function AdminApp() {
   const { language } = useAppState();
-  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [adminOffersRefreshVersion, setAdminOffersRefreshVersion] = useState(0);
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
   const [selectedFactoryId, setSelectedFactoryId] = useState<string | null>(null);
@@ -397,6 +399,7 @@ function AdminApp() {
       if (screen === 'pharmacist-detail') { setScreen('pharmacist-list'); return true; }
       if (screen === 'admin-profile') { setScreen('dashboard'); return true; }
       if (screen === 'offer-form') { setScreen(offerFormOrigin); return true; }
+      if (screen === 'offer-excel-import') { setScreen('admin-offers'); return true; }
       return true;
     });
 
@@ -453,6 +456,15 @@ function AdminApp() {
       onSaved={() => setScreen(offerFormOrigin)}
     />;
   }
+  if (screen === 'offer-excel-import') {
+    return <AdminOfferExcelImportLayout
+      onBack={() => setScreen('admin-offers')}
+      onSuccess={() => {
+        setAdminOffersRefreshVersion((value) => value + 1);
+        setScreen('admin-offers');
+      }}
+    />;
+  }
 
   if (screen === 'admin-orders') {
     return <AdminOrdersLayout
@@ -474,6 +486,8 @@ function AdminApp() {
       onBack={() => setScreen('dashboard')}
       onProviderSelected={(providerId) => { setProviderDetailsOrigin('offers'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
       onAddOffer={() => { setOfferFormOrigin('admin-offers'); setOfferFormProviderId(undefined); setScreen('offer-form'); }}
+      onImportOffers={() => setScreen('offer-excel-import')}
+      refreshVersion={adminOffersRefreshVersion}
     />;
   }
 

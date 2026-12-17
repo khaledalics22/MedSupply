@@ -25,7 +25,7 @@ function relationRow(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown> | undefined;
 }
 
-export default function AdminOffersManagementLayout({ onBack, onProviderSelected, onAddOffer }: { onBack: () => void; onProviderSelected: (providerId: string) => void; onAddOffer: () => void }) {
+export default function AdminOffersManagementLayout({ onBack, onProviderSelected, onAddOffer, onImportOffers, refreshVersion: externalRefreshVersion = 0 }: { onBack: () => void; onProviderSelected: (providerId: string) => void; onAddOffer: () => void; onImportOffers: () => void; refreshVersion?: number }) {
   const { language } = useAppState();
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +39,11 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
+
+  useEffect(() => {
+    setOffset(0);
+    setHasMore(true);
+  }, [externalRefreshVersion]);
 
   useEffect(() => {
     let active = true;
@@ -92,7 +97,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
     };
     void loadOffers();
     return () => { active = false; };
-  }, [refreshVersion, isArabic, offset]);
+  }, [refreshVersion, externalRefreshVersion, isArabic, offset]);
 
   const loadMore = () => {
     if (loading || loadingMore || requestInFlight || !hasMore) return;
@@ -110,9 +115,14 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
         <Text style={[styles.title, { textAlign }]}>{isArabic ? 'إدارة العروض' : 'Offers Management'}</Text>
-        <TouchableOpacity style={styles.addButton} onPress={onAddOffer} accessibilityLabel={isArabic ? 'إضافة عرض' : 'Add Offer'}>
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+        <View style={{ flexDirection: isArabic ? 'row-reverse' : 'row', gap: 8 }}>
+          <TouchableOpacity style={styles.importButton} onPress={onImportOffers} accessibilityLabel={isArabic ? 'استيراد عروض Excel' : 'Import offers from Excel'}>
+            <Ionicons name="document-text-outline" size={20} color="#208AEF" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.addButton} onPress={onAddOffer} accessibilityLabel={isArabic ? 'إضافة عرض' : 'Add Offer'}>
+            <Ionicons name="add" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
