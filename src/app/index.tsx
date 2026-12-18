@@ -49,6 +49,8 @@ import ProviderFormLayout from './layouts/provider_form_layout';
 import ProviderDetailsLayout from './layouts/provider_details_layout';
 import AdminOfferFormLayout from './layouts/admin_offer_form_layout';
 import AdminOfferExcelImportLayout from './layouts/admin_offer_excel_import_layout';
+import AdminProductDetailLayout from './layouts/admin_product_detail_layout';
+import AdminOfferDetailLayout from './layouts/admin_offer_detail_layout';
 
 function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
@@ -103,7 +105,11 @@ function AppContent() {
   const { language, setLanguage, cartCount, unreadNotifications } = useAppState();
   const [searchMode, setSearchMode] = useState<SearchMode>('offers');
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchSourceProduct, setSearchSourceProduct] = useState<CatalogSearchProduct | null>(null);
+  const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
+  const [selectedOfferProviderId, setSelectedOfferProviderId] = useState<string | null>(null);
+  const [selectedOfferProductId, setSelectedOfferProductId] = useState<string | null>(null);
+  const [excelImportOrigin, setExcelImportOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
+  const [excelImportProviderId, setExcelImportProviderId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
@@ -191,7 +197,7 @@ function AppContent() {
     }
 
     if (tab === 'search') {
-      return <Search language={language} initialMode={searchMode} initialQuery={searchQuery} initialSourceProduct={searchSourceProduct} onModeChange={setSearchMode} onQueryChange={setSearchQuery} onSourceProductChange={setSearchSourceProduct} onProductSelected={(productId) => setSelectedProductId(productId)} />;
+      return <Search language={language} initialMode={searchMode} initialQuery={searchQuery} onModeChange={setSearchMode} onQueryChange={setSearchQuery} onProductSelected={(productId) => setSelectedProductId(productId)} />;
     }
 
     if (tab === 'orders') return <OrdersLayout language={language} onBack={() => setTab('home')} />;
@@ -349,8 +355,13 @@ function RoleBasedApp() {
 
 function AdminApp() {
   const { language } = useAppState();
-  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'offer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'admin-product-detail' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
   const [adminOffersRefreshVersion, setAdminOffersRefreshVersion] = useState(0);
+  const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
+  const [selectedOfferProviderId, setSelectedOfferProviderId] = useState<string | null>(null);
+  const [selectedOfferProductId, setSelectedOfferProductId] = useState<string | null>(null);
+  const [excelImportOrigin, setExcelImportOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
+  const [excelImportProviderId, setExcelImportProviderId] = useState<string | undefined>(undefined);
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
   const [selectedFactoryId, setSelectedFactoryId] = useState<string | null>(null);
@@ -359,7 +370,6 @@ function AdminApp() {
   const [editingProviderId, setEditingProviderId] = useState<string | undefined>(undefined);
   const [storeFeedback, setStoreFeedback] = useState('');
   const [manufacturerFeedback, setManufacturerFeedback] = useState('');
-  const [providerProduct, setProviderProduct] = useState<Product | undefined>(undefined);
   const [providerType, setProviderType] = useState<'store' | 'manufacturer'>('store');
   const [providerId, setProviderId] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -378,6 +388,8 @@ function AdminApp() {
   const [selectedPharmacistId, setSelectedPharmacistId] = useState<string | null>(null);
   const [pharmacistInitialStatus, setPharmacistInitialStatus] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'inactive'>('all');
   const [adminOrdersSearch, setAdminOrdersSearch] = useState('');
+  const [searchSourceProduct, setSearchSourceProduct] = useState<CatalogSearchProduct | null>(null);
+  const [providerProduct, setProviderProduct] = useState<Product | undefined>(undefined);
 
   const openStoreForm = (storeId?: string) => { setEditingStoreId(storeId); setScreen('store-form'); };
   const openManufacturerForm = (factoryId?: string) => { setEditingFactoryId(factoryId); setScreen('manufacturer-form'); };
@@ -399,7 +411,9 @@ function AdminApp() {
       if (screen === 'pharmacist-detail') { setScreen('pharmacist-list'); return true; }
       if (screen === 'admin-profile') { setScreen('dashboard'); return true; }
       if (screen === 'offer-form') { setScreen(offerFormOrigin); return true; }
-      if (screen === 'offer-excel-import') { setScreen('admin-offers'); return true; }
+      if (screen === 'offer-excel-import') { setScreen(excelImportOrigin); return true; }
+      if (screen === 'admin-product-detail') { setScreen('product-overview'); return true; }
+      if (screen === 'offer-detail') { setScreen('admin-offers'); return true; }
       return true;
     });
 
@@ -414,7 +428,7 @@ function AdminApp() {
       factoryId={selectedFactoryId}
       onBack={() => setScreen('manufacturer-list')}
       onEdit={(factoryId) => openManufacturerForm(factoryId)}
-      onAddProduct={() => { setProviderType('manufacturer'); setProviderId(selectedFactoryId); setProviderProduct(undefined); setScreen('provider-product-form'); }}
+      onAddProduct={() => { setProviderType('manufacturer'); setProviderId(selectedFactoryId); setScreen('provider-product-form'); }}
       onEditProduct={(product) => { setProviderType('manufacturer'); setProviderId(selectedFactoryId); setProviderProduct(product); setScreen('provider-product-form'); }}
     />;
   }
@@ -447,6 +461,8 @@ function AdminApp() {
       onBack={() => setScreen(providerDetailsOrigin === 'offers' ? 'admin-offers' : 'provider-management')}
       onEdit={(providerId) => { setEditingProviderId(providerId); setScreen('provider-form'); }}
       onAddOffer={(providerId) => { setOfferFormOrigin('provider-details'); setOfferFormProviderId(providerId); setScreen('offer-form'); }}
+      onImportOffers={(providerId) => { setExcelImportOrigin('provider-details'); setExcelImportProviderId(providerId); setScreen('offer-excel-import'); }}
+      onOfferSelected={(providerId, productId) => { setSelectedOfferProviderId(providerId); setSelectedOfferProductId(productId); setScreen('offer-detail'); }}
     />;
   }
   if (screen === 'offer-form') {
@@ -458,10 +474,11 @@ function AdminApp() {
   }
   if (screen === 'offer-excel-import') {
     return <AdminOfferExcelImportLayout
-      onBack={() => setScreen('admin-offers')}
+      initialProviderId={excelImportProviderId}
+      onBack={() => setScreen(excelImportOrigin)}
       onSuccess={() => {
         setAdminOffersRefreshVersion((value) => value + 1);
-        setScreen('admin-offers');
+        setScreen(excelImportOrigin);
       }}
     />;
   }
@@ -486,9 +503,23 @@ function AdminApp() {
       onBack={() => setScreen('dashboard')}
       onProviderSelected={(providerId) => { setProviderDetailsOrigin('offers'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
       onAddOffer={() => { setOfferFormOrigin('admin-offers'); setOfferFormProviderId(undefined); setScreen('offer-form'); }}
-      onImportOffers={() => setScreen('offer-excel-import')}
+      onImportOffers={() => { setExcelImportOrigin('admin-offers'); setExcelImportProviderId(undefined); setScreen('offer-excel-import'); }}
+      onOfferSelected={(providerId, productId) => { setSelectedOfferProviderId(providerId); setSelectedOfferProductId(productId); setScreen('offer-detail'); }}
       refreshVersion={adminOffersRefreshVersion}
     />;
+  }
+
+  if (screen === 'offer-detail' && selectedOfferProviderId && selectedOfferProductId) {
+    return <AdminOfferDetailLayout
+      providerId={selectedOfferProviderId}
+      productId={selectedOfferProductId}
+      onBack={() => setScreen('admin-offers')}
+      onProviderDetails={(providerId) => { setProviderDetailsOrigin('offers'); setSelectedProviderId(providerId); setScreen('provider-details'); }}
+    />;
+  }
+
+  if (screen === 'admin-product-detail' && selectedProductCatalogId) {
+    return <AdminProductDetailLayout productId={selectedProductCatalogId} onBack={() => setScreen('product-overview')} />;
   }
 
   if (screen === 'product-overview') {
@@ -496,7 +527,8 @@ function AdminApp() {
       onBack={() => setScreen('dashboard')}
       initialStockFilter={productOverviewStockFilter}
       onProductSelected={(product) => {
-        if (product.sellerType === 'store' || product.sellerType === 'manufacturer') { setSelectedProviderId(product.sellerId); setScreen('provider-details'); }
+        setSelectedProductCatalogId(product.id);
+        setScreen('admin-product-detail');
       }}
     />;
   }

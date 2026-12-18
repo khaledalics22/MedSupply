@@ -394,18 +394,30 @@ export default function AdminOrdersLayout({
           ListEmptyComponent={<View style={styles.empty}><Ionicons name="receipt-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noOrdersFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryOrderFilter', language)}</Text></View>}
           renderItem={({ item }) => (
             <View style={styles.card}>
-              <TouchableOpacity style={styles.cardHeader} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
-                <View style={[styles.cardHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-                  <Text style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{item.id}</Text>
-                  <StatusBadge status={item.status} language={language} />
+              <View style={[styles.cardHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+                <View style={styles.orderIdentity}>
+                  <Text style={[styles.orderLabel, { textAlign, writingDirection: textDirection }]}>{t('orderId', language)}</Text>
+                  <Text numberOfLines={1} style={[styles.orderId, { textAlign, writingDirection: textDirection }]}>{item.id}</Text>
                 </View>
-                <Text style={[styles.customer, { textAlign, writingDirection: textDirection }]}>{item.customerName}</Text>
-                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{formatDate(item.createdAt, language)}</Text>
-                <View style={[styles.cardFooter, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.totalItems} {t('itemCount', language)}</Text>
-                  <Text style={[styles.total, { textAlign, writingDirection: textDirection }]}>{item.totalPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
+                <StatusBadge status={item.status} language={language} />
+              </View>
+
+              <View style={[styles.customerBlock, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+                <View style={styles.summaryField}>
+                  <Text style={[styles.fieldLabel, { textAlign, writingDirection: textDirection }]}>{t('pharmacist', language)}</Text>
+                  <Text style={[styles.customer, { textAlign, writingDirection: textDirection }]}>{item.customerName}</Text>
                 </View>
-              </TouchableOpacity>
+                <View style={styles.summaryField}>
+                  <Text style={[styles.fieldLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'تاريخ الطلب' : 'Order date'}</Text>
+                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{formatDate(item.createdAt, language)}</Text>
+                </View>
+              </View>
+
+              <View style={[styles.cardFooter, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
+                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.totalItems} {t('itemCount', language)}</Text>
+                <Text style={[styles.total, { textAlign, writingDirection: textDirection }]}>{item.totalPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
+              </View>
+
               {item.groups.map((group) => (
                 <TouchableOpacity key={group.key} style={styles.providerCard} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
                   <View style={[styles.providerHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
@@ -422,6 +434,11 @@ export default function AdminOrdersLayout({
                   ))}
                 </TouchableOpacity>
               ))}
+
+              <TouchableOpacity style={styles.detailsButton} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
+                <Ionicons name="eye-outline" size={18} color="#208AEF" />
+                <Text style={styles.detailsButtonText}>{isArabic ? 'عرض تفاصيل الطلب' : 'View order details'}</Text>
+              </TouchableOpacity>
             </View>
           )}
         />

@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import ProductImage from '../../components/product_image';
 import styles from './styles';
 
 type OfferRow = {
@@ -18,6 +19,7 @@ type OfferRow = {
   discountPercentage: number;
   stockQuantity: number | null;
   isAvailable: boolean;
+  imageUrl?: string;
 };
 
 function relationRow(value: unknown): Record<string, unknown> | undefined {
@@ -25,7 +27,7 @@ function relationRow(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown> | undefined;
 }
 
-export default function AdminOffersManagementLayout({ onBack, onProviderSelected, onAddOffer, onImportOffers, refreshVersion: externalRefreshVersion = 0 }: { onBack: () => void; onProviderSelected: (providerId: string) => void; onAddOffer: () => void; onImportOffers: () => void; refreshVersion?: number }) {
+export default function AdminOffersManagementLayout({ onBack, onProviderSelected, onAddOffer, onImportOffers, onOfferSelected, refreshVersion: externalRefreshVersion = 0 }: { onBack: () => void; onProviderSelected: (providerId: string) => void; onAddOffer: () => void; onImportOffers: () => void; onOfferSelected: (providerId: string, productId: string) => void; refreshVersion?: number }) {
   const { language } = useAppState();
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,7 +58,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
         if (!supabase) throw new Error('Supabase is not configured.');
         const { data, error: queryError } = await supabase
           .from('product_offers')
-          .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,updated_at,providers(id,name,provider_type),products(id,name,arabic_name,dosage)')
+          .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,updated_at,providers(id,name,provider_type),products(id,name,arabic_name,dosage,image_url)')
           .order('updated_at', { ascending: false })
           .order('provider_id', { ascending: true })
           .order('product_id', { ascending: true })
@@ -80,6 +82,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
             discountPercentage: Number(row.discount_percentage ?? 0),
             stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
             isAvailable: Boolean(row.is_available),
+            imageUrl: product?.image_url == null ? undefined : String(product.image_url),
           };
         });
 
@@ -142,7 +145,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
           onRefresh={refresh}
           ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'لا توجد عروض.' : 'No offers found.'}</Text></View>}
           renderItem={({ item }) => (
-            <View style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
+            <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onOfferSelected(item.providerId, item.productId)} activeOpacity={0.8}>
               <View style={styles.icon}><Ionicons name="pricetag-outline" size={22} color="#208AEF" /></View>
               <View style={styles.info}>
                 <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.productName}</Text>
@@ -157,7 +160,8 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
                   <Text style={styles.discount}>-{item.discountPercentage}%</Text>
                 </View>
               </View>
-            </View>
+              <ProductImage uri={item.imageUrl} style={styles.offerImage} />
+            </TouchableOpacity>
           )}
           onEndReached={loadMore}
           onEndReachedThreshold={0.1}

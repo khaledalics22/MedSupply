@@ -840,7 +840,7 @@ export class SupabaseProviderDatabase {
 
     let productQuery = client
       .from('products')
-      .select('id,name,arabic_name,dosage,package_size,category,barcode,strength', { count: 'exact' });
+      .select('id,name,arabic_name,dosage,package_size,category,barcode,strength,uses,image_url', { count: 'exact' });
 
     const search = filters.search?.trim().replace(/[,()]/g, ' ').trim();
     if (search) {
@@ -941,6 +941,10 @@ export class SupabaseProviderDatabase {
           mapped.push({
             id: productId,
             name: String(catalogProduct.name ?? ''),
+            arabicName: catalogProduct.arabic_name == null ? undefined : String(catalogProduct.arabic_name),
+            strength: catalogProduct.strength == null ? undefined : String(catalogProduct.strength),
+            uses: catalogProduct.uses == null ? undefined : String(catalogProduct.uses),
+            image: catalogProduct.image_url == null ? undefined : String(catalogProduct.image_url),
             specialtyId: category,
             sellerType: ProducerType.Store,
             sellerId: '',

@@ -25,4 +25,5 @@ export default StyleSheet.create({
   providerName: { color: '#208AEF', fontSize: 12, marginTop: 4, fontWeight: '800' },
   addButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#208AEF', alignItems: 'center', justifyContent: 'center' },
   importButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EAF4FF', alignItems: 'center', justifyContent: 'center' },
+  offerImage: { width: 64, height: 64, borderRadius: 12 },
 });

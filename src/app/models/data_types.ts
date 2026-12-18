@@ -20,6 +20,9 @@ export interface Product {
   isAvailable: boolean;
   expiryDate?: string;
   activeIngredientIds?: string[];
+  arabicName?: string;
+  strength?: string;
+  uses?: string;
 }
 
 export interface Specialty {

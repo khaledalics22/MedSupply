@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import FilterPanel from '../../components/filter_panel';
+import ProductImage from '../../components/product_image';
 import type { Product } from '../../models/data_types';
 import { iocContainer } from '../../models/ioc_container';
 import { getStockStatus } from '../../models/database';
@@ -36,6 +37,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
   const requestInFlight = useRef(false);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -45,9 +47,9 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   useEffect(() => {
     let active = true;
     const resetAndLoad = async () => {
-      if (requestInFlight.current) return;
+      const requestId = ++requestIdRef.current;
       requestInFlight.current = true;
-      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true);
+      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true); setProducts([]);
       try {
         const page = await database.getAdminProductOverviewAsync(0, {
           search: debouncedQuery,
@@ -65,10 +67,12 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         setOffset(page.nextOffset);
         setHasMore(page.hasMore);
       } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
+        if (active && requestId === requestIdRef.current) setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
       } finally {
-        requestInFlight.current = false;
-        if (active) setLoading(false);
+        if (requestId === requestIdRef.current) {
+          requestInFlight.current = false;
+          if (active) setLoading(false);
+        }
       }
     };
     void resetAndLoad();
@@ -78,6 +82,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const loadMore = async () => {
     if (loading || loadingMore || !hasMore || requestInFlight.current) return;
     requestInFlight.current = true;
+    const requestId = requestIdRef.current;
     setLoadingMore(true); setError('');
     try {
       const page = await database.getAdminProductOverviewAsync(offset, {
@@ -88,6 +93,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         availability: availabilityFilter,
         sortMode,
       }, 25);
+      if (requestId !== requestIdRef.current) return;
       setProducts((current) => {
         const keys = new Set(current.map((product) => `${product.sellerId}:${product.id}`));
         return [...current, ...page.products.filter((product) => !keys.has(`${product.sellerId}:${product.id}`))];
@@ -98,10 +104,12 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
       setStoreNames(page.storeNames);
       setManufacturerNames(page.manufacturerNames);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
+      if (requestId === requestIdRef.current) setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
     } finally {
-      requestInFlight.current = false;
-      setLoadingMore(false);
+      if (requestId === requestIdRef.current) {
+        requestInFlight.current = false;
+        setLoadingMore(false);
+      }
     }
   };
 
@@ -115,22 +123,24 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const clearFilters = () => { setQuery(''); setProviderType('all'); setCategoryId('all'); setStockFilter('all'); setAvailabilityFilter('all'); setSortMode('name'); };
   const activeFilterCount = (providerType !== 'all' ? 1 : 0) + (categoryId !== 'all' ? 1 : 0) + (stockFilter !== 'all' ? 1 : 0) + (availabilityFilter !== 'all' ? 1 : 0) + (query.trim() ? 1 : 0) + (sortMode !== 'name' ? 1 : 0);
 
-  if (loading) return <View style={[styles.container, { direction: textDirection }]}><Text style={{ textAlign, writingDirection: textDirection }}>{t('loadingEllipsis', language)}</Text></View>;
-
-  if (error) return (
-    <View style={[styles.container, { direction: textDirection }]}>
-      <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('productOverview', language)}</Text><View style={styles.headerSpace} /></View>
-      <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProducts', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.clearButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={[styles.clearText, { textAlign, writingDirection: textDirection }]}>{t('retry', language)}</Text></TouchableOpacity></View>
-    </View>
-  );
-
   return (
     <View style={[styles.container, { direction: textDirection }]}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('productOverview', language)}</Text><View style={styles.headerSpace} /></View>
       <View style={styles.searchRow}>
         <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           <Ionicons name="search" size={20} color="#718096" />
-          <TextInput value={query} onChangeText={setQuery} placeholder={t('searchProductDosage', language)} placeholderTextColor="#94A3B8" style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
+          <TextInput
+            value={query}
+            onChangeText={(value) => {
+              setQuery(value);
+              setLoading(true);
+              setError('');
+              setProducts([]);
+            }}
+            placeholder={t('searchProductDosage', language)}
+            placeholderTextColor="#94A3B8"
+            style={[styles.searchInput, { textAlign, writingDirection: textDirection }]}
+          />
         </View>
         <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((visible) => !visible)} accessibilityLabel={t('filter', language)} accessibilityRole="button"><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
       </View>
@@ -151,6 +161,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
       </FilterPanel>
 
       {activeFilterCount > 0 ? <TouchableOpacity style={styles.clearButton} onPress={clearFilters}><Text style={[styles.clearText, { textAlign, writingDirection: textDirection }]}>{t('clearFiltersCount', language, { count: activeFilterCount })}</Text></TouchableOpacity> : null}
+      {loading && products.length === 0 ? <View style={styles.contentLoading}><ActivityIndicator size="small" color="#208AEF" /></View> : null}
       <FlatList
         data={filteredProducts}
         keyExtractor={(product) => `${product.sellerId}:${product.id}`}
@@ -160,10 +171,25 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         refreshing={loading && products.length > 0}
         onRefresh={() => setRefreshVersion((value) => value + 1)}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 16, alignItems: 'center' }}><ActivityIndicator color="#208AEF" /></View> : undefined}
-        ListEmptyComponent={<View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryChangeFilters', language)}</Text></View>}
+        ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryChangeFilters', language)}</Text></View>}
         renderItem={({ item }: { item: Product }) => (
-          <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}><View style={styles.icon}><Ionicons name="cube-outline" size={24} color="#208AEF" /></View><View style={styles.info}><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.dosage ?? t('dosageUnspecified', language)} • {getLocalizedCategoryName(item.specialtyId, language, specialties.find((category) => category.id === item.specialtyId || category.legacyId === item.specialtyId)?.name ?? item.specialtyId)}</Text><Text style={[styles.provider, { textAlign, writingDirection: textDirection }]}>{providerName(item)} • {item.sellerType === 'store' ? t('store', language) : t('manufacturer', language)}</Text><Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {item.stockQuantity} • {t(getStockStatus(item.stockQuantity, item.isAvailable), language)} • {t(item.isAvailable ? 'active' : 'inactive', language)}</Text><View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={styles.consumer}>{item.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.pharmacist}>{item.pharmacyPriceAfterDiscount.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.discount}>-{item.discountPercentage}%</Text></View></View></TouchableOpacity>
+          <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}>
+            <ProductImage uri={item.image} style={styles.productImage} />
+            <View style={styles.info}>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاسم بالإنجليزية' : 'English name'}</Text>
+              <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاسم بالعربية' : 'Arabic name'}</Text>
+              <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.arabicName || '—'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{t('strength', language)}</Text>
+              <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.strength || '—'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاستخدامات' : 'Uses'}</Text>
+              <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.uses || '—'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{t('categoryLabel', language)}</Text>
+              <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{getLocalizedCategoryName(item.specialtyId, language, specialties.find((category) => category.id === item.specialtyId || category.legacyId === item.specialtyId)?.name ?? item.specialtyId)}</Text>
+            </View>
+          </TouchableOpacity>
         )} />
+      {error ? <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProducts', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.clearButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.clearText}>{t('retry', language)}</Text></TouchableOpacity></View> : null}
     </View>
   );
 }

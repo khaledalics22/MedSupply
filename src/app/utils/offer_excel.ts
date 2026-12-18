@@ -264,8 +264,8 @@ export function validateOfferExcelMatches(
     if (productId && existingOfferIds.has(productId)) {
       matchStatus = 'existing_offer';
       messages.push(operation === 'create'
-        ? 'Existing offer conflict: Create will replace the selected provider offers. Use this row or skip it explicitly.'
-        : 'Existing offer conflict: Add will upsert this offer. Use this row or skip it explicitly.');
+        ? 'Existing offer will be replaced in the uploaded Create set.'
+        : 'Existing offer will be updated with the imported consumer price, discount, and stock.');
     }
 
     const resolution = selections[row.rowNumber]?.resolution;
@@ -335,19 +335,16 @@ export function validateOfferExcelMatches(
       }
     }
 
-    if (row.existingOfferConflict && !resolution) {
-      messages.push('Choose Use or Skip for this existing-offer conflict.');
-    }
-
     const resolutionMessages = resolution === 'use'
       ? messages.filter((message) =>
         !message.startsWith('Duplicate row in the Excel file.')
         && !message.startsWith('Multiple rows resolve to the same catalog product.')
         && !message.startsWith('Choose Use or Skip')
         && !message.startsWith('Exactly one row')
-        && !message.startsWith('Existing offer conflict:')
       )
-      : messages;
+      : messages.filter((message) =>
+        !message.startsWith('Existing offer will be ')
+      );
 
     let valid = resolutionMessages.length === 0
       && row.resolution !== 'skip'
@@ -366,8 +363,6 @@ export function validateOfferExcelMatches(
         valid = valid && (!row.duplicateInFile || rawUseCount === 1) && (!duplicateResolvedProduct || resolvedUseCount === 1);
       }
     }
-
-    if (row.existingOfferConflict && resolution !== 'use' && resolution !== 'skip') valid = false;
 
     if (resolution === 'skip') {
       return { ...row, matchStatus: 'skipped', duplicateResolvedProduct, valid: false, resolution: 'skip', messages: ['This row is explicitly skipped and will not be imported.'] };

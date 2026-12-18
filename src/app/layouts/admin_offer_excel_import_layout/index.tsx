@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ExpoFileSystem from 'expo-file-system/legacy';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import * as XLSX from 'xlsx';
 
@@ -17,7 +17,7 @@ import styles from './styles';
 
 type ProviderOption = { id: string; name: string; providerType: 'store' | 'manufacturer'; status: 'active' | 'inactive' };
 
-export default function AdminOfferExcelImportLayout({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => void }) {
+export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initialProviderId }: { onBack: () => void; onSuccess: () => void; initialProviderId?: string }) {
   const { language } = useAppState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
@@ -323,6 +323,28 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess }: { onB
     void executeBulkImport();
   };
 
+  useEffect(() => {
+    if (!initialProviderId || !supabase) return;
+    let active = true;
+    void supabase
+      .from('providers')
+      .select('id,name,provider_type,status')
+      .eq('id', initialProviderId)
+      .is('deleted_at', null)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        const provider: ProviderOption = {
+          id: String(data.id),
+          name: String(data.name ?? ''),
+          providerType: String(data.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
+          status: String(data.status) === 'inactive' ? 'inactive' : 'active',
+        };
+        setSelectedProvider(provider);
+      });
+    return () => { active = false; };
+  }, [initialProviderId]);
+
   return (
     <View style={[styles.container, { direction: textDirection }]}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
@@ -346,6 +368,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess }: { onB
           getOptionDetails={(provider) => `${provider.providerType === 'store' ? t('store', language) : t('manufacturer', language)} • ${t(provider.status, language)}`}
           fetchPage={fetchProviderPage}
           onSelect={(provider) => { void handleProviderSelect(provider); }}
+          disabled={Boolean(initialProviderId)}
           isArabic={isArabic}
         />
 
@@ -437,7 +460,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess }: { onB
                   </View>
                 ) : null}
 
-                {(row.duplicateInFile || row.duplicateResolvedProduct || row.existingOfferConflict) ? (
+                {(row.duplicateInFile || row.duplicateResolvedProduct) ? (
                   <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
                     <TouchableOpacity
                       style={[styles.actionButton, row.resolution === 'use' ? undefined : styles.secondaryButton]}

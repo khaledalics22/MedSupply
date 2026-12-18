@@ -191,6 +191,16 @@ export default function ProfileLayout({
           },
         ]}
       >
+        {mode === "admin" ? (
+          <TouchableOpacity
+            style={styles.adminBackButton}
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t("back", language)}
+          >
+            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+        ) : null}
         <View style={styles.avatar}>
           {profilePicture ? (
             <Image source={{ uri: profilePicture }} style={styles.avatarImage} resizeMode="cover" />

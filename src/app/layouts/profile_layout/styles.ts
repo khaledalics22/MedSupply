@@ -168,6 +168,5 @@ export default StyleSheet.create({
     backgroundColor: "#208AEF",
     alignItems: "center",
     justifyContent: "center",
-    marginHorizontal: 8,
   },
 });
