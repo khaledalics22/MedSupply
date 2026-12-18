@@ -49,6 +49,7 @@ export default function UnifiedSearch({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
+  const [queryTooBroad, setQueryTooBroad] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const inFlightRef = useRef(false);
   const requestIdRef = useRef(0);
@@ -92,21 +93,25 @@ export default function UnifiedSearch({
       const requestId = ++requestIdRef.current;
       if (offset === 0) setLoading(true); else setLoadingMore(true);
       setError(false);
+      setQueryTooBroad(false);
 
       try {
         let nextOffers: SearchOffer[] | null = null;
         let nextCatalog: CatalogSearchProduct[] | null = null;
         let nextAlternatives: AlternativeSearchProduct[] | null = null;
         let nextHasMore = false;
+        let nextQueryTooBroad = false;
 
         if (mode === 'offers') {
           const page = await database.searchEligibleOffersAsync(debouncedQuery, offset, PAGE_SIZE);
           nextOffers = page.offers;
           nextHasMore = page.hasMore;
+          nextQueryTooBroad = page.queryTooBroad === true;
         } else if (mode === 'products') {
           const page = await database.searchCatalogProductsAsync(debouncedQuery, offset, PAGE_SIZE);
           nextCatalog = page.products;
           nextHasMore = page.hasMore;
+          nextQueryTooBroad = page.queryTooBroad === true;
         } else if (sourceProduct) {
           const page = await database.searchProductAlternativesAsync(sourceProduct.id, offset, PAGE_SIZE);
           nextAlternatives = page.products;
@@ -115,10 +120,17 @@ export default function UnifiedSearch({
           const page = await database.searchCatalogProductsAsync(debouncedQuery, offset, PAGE_SIZE);
           nextCatalog = page.products;
           nextHasMore = page.hasMore;
+          nextQueryTooBroad = page.queryTooBroad === true;
         }
 
         if (!active || requestId !== requestIdRef.current) return;
-        if (mode === 'offers') {
+        setQueryTooBroad(nextQueryTooBroad);
+        if (nextQueryTooBroad) {
+          setOffers([]);
+          setCatalogProducts([]);
+          setAlternatives([]);
+          setHasMore(false);
+        } else if (mode === 'offers') {
           setOffers((current) => offset === 0 ? (nextOffers ?? []) : [...current, ...(nextOffers ?? []).filter((item) => !current.some((existing) => existing.providerId === item.providerId && existing.productId === item.productId))]);
         } else if (mode === 'products' || (mode === 'alternatives' && !sourceProduct)) {
           setCatalogProducts((current) => offset === 0 ? (nextCatalog ?? []) : [...current, ...(nextCatalog ?? []).filter((item) => !current.some((existing) => existing.id === item.id))]);
@@ -156,11 +168,13 @@ export default function UnifiedSearch({
     setAlternatives([]);
     setHasMore(false);
     setError(false);
+    setQueryTooBroad(false);
     onModeChange?.(nextMode);
   };
 
   const changeQuery = (value: string) => {
     setQuery(value);
+    setQueryTooBroad(false);
     onQueryChange?.(value);
   };
 
@@ -174,6 +188,7 @@ export default function UnifiedSearch({
     setSourceProduct(null);
     setHasMore(false);
     setError(false);
+    setQueryTooBroad(false);
     onQueryChange?.('');
     onSourceProductChange?.(null);
   };
@@ -380,6 +395,13 @@ export default function UnifiedSearch({
       ) : null}
 
       {loading ? <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('loading', language)}</Text> : null}
+      {queryTooBroad ? (
+        <Text style={[styles.emptyState, { writingDirection: textDirection }]}>
+          {isArabic
+            ? 'البحث واسع جدًا. اكتب 3 أحرف على الأقل.'
+            : 'Search is too broad. Type at least 3 characters.'}
+        </Text>
+      ) : null}
       {error ? (
         <View style={styles.errorState}>
           <Text style={[styles.emptyState, { writingDirection: textDirection }]}>{t('unableLoadSearchProducts', language)}</Text>
@@ -396,7 +418,7 @@ export default function UnifiedSearch({
         onEndReached={loadMore}
         onEndReachedThreshold={0.35}
         ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color="#208AEF" style={{ marginVertical: 10 }} /> : undefined}
-        ListEmptyComponent={!loading && !error ? (
+        ListEmptyComponent={!loading && !error && !queryTooBroad ? (
           <Text style={[styles.emptyState, { writingDirection: textDirection }]}>
             {mode === 'alternatives' && !sourceProduct && !debouncedQuery
               ? t('searchProducts', language)

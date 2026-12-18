@@ -137,6 +137,7 @@ export abstract class Database {
   abstract searchCatalogProductsAsync(search: string, offset?: number, pageSize?: number): Promise<CatalogSearchPage>;
   abstract searchEligibleOffersAsync(search: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
   abstract searchProductAlternativesAsync(sourceProductId: string, offset?: number, pageSize?: number): Promise<AlternativeSearchPage>;
+  abstract searchAdminProviderOffersAsync(filters: { search?: string; providerId?: string; providerType?: 'all' | 'store' | 'manufacturer'; category?: string; stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock'; availability?: 'all' | 'active' | 'inactive'; sortMode?: 'updated' | 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'; sortExplicit?: boolean }, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
 
   abstract getProductCategoriesAsync(): Promise<Specialty[]>;
   abstract getCategoryOffersAsync(category: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
@@ -547,13 +548,16 @@ export class MockDatabase extends Database {
     return { products: [], nextOffset: 0, hasMore: false };
   }
   async searchCatalogProductsAsync(_search: string, _offset = 0, _pageSize = 25): Promise<CatalogSearchPage> {
-    return { products: [], nextOffset: 0, hasMore: false };
+    return { products: [], nextOffset: 0, hasMore: false, totalCount: 0 };
   }
   async searchEligibleOffersAsync(_search: string, _offset = 0, _pageSize = 25): Promise<SearchOfferPage> {
-    return { offers: [], nextOffset: 0, hasMore: false };
+    return { offers: [], nextOffset: 0, hasMore: false, totalCount: 0 };
   }
   async searchProductAlternativesAsync(_sourceProductId: string, _offset = 0, _pageSize = 25): Promise<AlternativeSearchPage> {
     return { products: [], nextOffset: 0, hasMore: false };
+  }
+  async searchAdminProviderOffersAsync(filters: { search?: string; providerId?: string; providerType?: 'all' | 'store' | 'manufacturer'; category?: string; stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock'; availability?: 'all' | 'active' | 'inactive'; sortMode?: 'updated' | 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'; sortExplicit?: boolean }, _offset = 0, _pageSize = 25): Promise<SearchOfferPage> {
+    return { offers: [], nextOffset: 0, hasMore: false, totalCount: 0 };
   }
   async getProductCategoriesAsync(): Promise<Specialty[]> {
     return [];

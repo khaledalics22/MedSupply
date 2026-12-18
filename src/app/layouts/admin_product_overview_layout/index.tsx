@@ -24,6 +24,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'low_stock' | 'out_of_stock'>(initialStockFilter ?? 'all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [sortMode, setSortMode] = useState<'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'>('name');
+  const [sortExplicit, setSortExplicit] = useState(false);
   const [specialties, setSpecialties] = useState<import('../../models/data_types').Specialty[]>([]);
   const [storeNames, setStoreNames] = useState<Record<string, string>>({});
   const [manufacturerNames, setManufacturerNames] = useState<Record<string, string>>({});
@@ -34,6 +35,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [showFilters, setShowFilters] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
+  const [tooBroad, setTooBroad] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
   const requestInFlight = useRef(false);
@@ -49,7 +51,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
     const resetAndLoad = async () => {
       const requestId = ++requestIdRef.current;
       requestInFlight.current = true;
-      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true); setProducts([]);
+      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true); setProducts([]); setTooBroad(false);
       try {
         const page = await database.getAdminProductOverviewAsync(0, {
           search: debouncedQuery,
@@ -58,12 +60,14 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
           stock: stockFilter,
           availability: availabilityFilter,
           sortMode,
+          sortExplicit,
         }, 25);
         if (!active) return;
         setSpecialties(page.categories);
         setStoreNames(page.storeNames);
         setManufacturerNames(page.manufacturerNames);
         setProducts(page.products);
+        setTooBroad(page.queryTooBroad === true);
         setOffset(page.nextOffset);
         setHasMore(page.hasMore);
       } catch (caught) {
@@ -77,7 +81,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
     };
     void resetAndLoad();
     return () => { active = false; };
-  }, [database, refreshVersion, language, debouncedQuery, categoryId, providerType, stockFilter, availabilityFilter, sortMode]);
+  }, [database, refreshVersion, language, debouncedQuery, categoryId, providerType, stockFilter, availabilityFilter, sortMode, sortExplicit]);
 
   const loadMore = async () => {
     if (loading || loadingMore || !hasMore || requestInFlight.current) return;
@@ -92,6 +96,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         stock: stockFilter,
         availability: availabilityFilter,
         sortMode,
+        sortExplicit,
       }, 25);
       if (requestId !== requestIdRef.current) return;
       setProducts((current) => {
@@ -120,7 +125,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
 
   const filteredProducts = useMemo(() => products, [products]);
 
-  const clearFilters = () => { setQuery(''); setProviderType('all'); setCategoryId('all'); setStockFilter('all'); setAvailabilityFilter('all'); setSortMode('name'); };
+  const clearFilters = () => { setQuery(''); setProviderType('all'); setCategoryId('all'); setStockFilter('all'); setAvailabilityFilter('all'); setSortMode('name'); setSortExplicit(false); };
   const activeFilterCount = (providerType !== 'all' ? 1 : 0) + (categoryId !== 'all' ? 1 : 0) + (stockFilter !== 'all' ? 1 : 0) + (availabilityFilter !== 'all' ? 1 : 0) + (query.trim() ? 1 : 0) + (sortMode !== 'name' ? 1 : 0);
 
   return (
@@ -150,12 +155,12 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'available', 'low_stock', 'out_of_stock'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, stockFilter === filter && styles.filterActive]} onPress={() => setStockFilter(filter)}><Text style={[styles.filterText, stockFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{filter === 'all' ? t('allStock', language) : filter === 'available' ? t('available', language) : filter === 'low_stock' ? t('lowStock', language) : t('outOfStock', language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'active', 'inactive'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, availabilityFilter === filter && styles.filterActive]} onPress={() => setAvailabilityFilter(filter)}><Text style={[styles.filterText, availabilityFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{t(filter, language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'name' && styles.filterActive]} onPress={() => setSortMode('name')}><Text style={[styles.filterText, sortMode === 'name' && styles.filterTextActive]}>{t('sortName', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'priceAsc' && styles.filterActive]} onPress={() => setSortMode('priceAsc')}><Text style={[styles.filterText, sortMode === 'priceAsc' && styles.filterTextActive]}>{t('lowestPrice', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'priceDesc' && styles.filterActive]} onPress={() => setSortMode('priceDesc')}><Text style={[styles.filterText, sortMode === 'priceDesc' && styles.filterTextActive]}>{t('highestPrice', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'discount' && styles.filterActive]} onPress={() => setSortMode('discount')}><Text style={[styles.filterText, sortMode === 'discount' && styles.filterTextActive]}>{t('discount', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'stockAsc' && styles.filterActive]} onPress={() => setSortMode('stockAsc')}><Text style={[styles.filterText, sortMode === 'stockAsc' && styles.filterTextActive]}>{t('lowestStock', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'stockDesc' && styles.filterActive]} onPress={() => setSortMode('stockDesc')}><Text style={[styles.filterText, sortMode === 'stockDesc' && styles.filterTextActive]}>{t('highestStock', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'name' && styles.filterActive]} onPress={() => { setSortMode('name'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'name' && styles.filterTextActive]}>{t('sortName', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'priceAsc' && styles.filterActive]} onPress={() => { setSortMode('priceAsc'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'priceAsc' && styles.filterTextActive]}>{t('lowestPrice', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'priceDesc' && styles.filterActive]} onPress={() => { setSortMode('priceDesc'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'priceDesc' && styles.filterTextActive]}>{t('highestPrice', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'discount' && styles.filterActive]} onPress={() => { setSortMode('discount'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'discount' && styles.filterTextActive]}>{t('discount', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'stockAsc' && styles.filterActive]} onPress={() => { setSortMode('stockAsc'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'stockAsc' && styles.filterTextActive]}>{t('lowestStock', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'stockDesc' && styles.filterActive]} onPress={() => { setSortMode('stockDesc'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'stockDesc' && styles.filterTextActive]}>{t('highestStock', language)}</Text></TouchableOpacity>
         </View>
         <View style={[styles.categoryRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', ...specialties.map((item) => item.legacyId ?? item.id)] as const).map((id) => { const specialty = specialties.find((item) => item.id === id || item.legacyId === id); return <TouchableOpacity key={id} style={[styles.categoryFilter, categoryId === id && styles.categoryFilterActive]} onPress={() => setCategoryId(id)}><Text style={[styles.categoryText, categoryId === id && styles.categoryTextActive, { textAlign, writingDirection: textDirection }]}>{id === 'all' ? t('allCategories', language) : getLocalizedCategoryName(specialty?.legacyId ?? specialty?.id ?? id, language, specialty?.name ?? id)}</Text></TouchableOpacity>; })}</View>
       </FilterPanel>
@@ -171,7 +176,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         refreshing={loading && products.length > 0}
         onRefresh={() => setRefreshVersion((value) => value + 1)}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 16, alignItems: 'center' }}><ActivityIndicator color="#208AEF" /></View> : undefined}
-        ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('tryChangeFilters', language)}</Text></View>}
+        ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? (isArabic ? 'البحث واسع جدًا. اكتب 3 أحرف على الأقل.' : 'Search is too broad. Type at least 3 characters.') : t('tryChangeFilters', language)}</Text></View>}
         renderItem={({ item }: { item: Product }) => (
           <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}>
             <ProductImage uri={item.image} style={styles.productImage} />

@@ -32,6 +32,22 @@ import type {
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
 
+// SQLSTATE raised by the search RPCs when a short query matches too many rows.
+const SEARCH_QUERY_TOO_BROAD = '54000';
+
+function isSearchQueryTooBroad(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const value = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+  const code = String(value.code ?? '').trim().toUpperCase();
+  const postgresText = [value.message, value.details, value.hint]
+    .filter((part) => part != null)
+    .map((part) => String(part).toUpperCase())
+    .join(' ');
+  const sqlStateMatches = code === SEARCH_QUERY_TOO_BROAD;
+  const explicitMarkerMatches = postgresText.includes('SEARCH_QUERY_TOO_BROAD');
+  return explicitMarkerMatches && (sqlStateMatches || code === 'P0001');
+}
+
 export class SupabaseProviderDatabase {
   private eligibilityCache: {
     userId: string;
@@ -834,169 +850,59 @@ export class SupabaseProviderDatabase {
   ): Promise<AdminProductOverviewPage> {
     const client = supabase;
     if (!client) throw new Error('Supabase is not configured.');
-
     const limit = Math.max(1, Math.min(pageSize, 100));
     const safeOffset = Math.max(0, offset);
+    const { data, error } = await client.rpc('search_admin_catalog_products', {
+      p_search: filters.search?.trim() || null,
+      p_category: filters.category || null,
+      p_provider_type: filters.providerType || null,
+      p_stock: filters.stock || null,
+      p_availability: filters.availability || null,
+      p_sort: filters.sortMode || 'name',
+      p_limit: limit,
+      p_offset: safeOffset,
+      p_sort_explicit: filters.sortExplicit === true,
+    });
+    const queryTooBroad = isSearchQueryTooBroad(error);
+    if (error && !queryTooBroad) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
 
-    let productQuery = client
-      .from('products')
-      .select('id,name,arabic_name,dosage,package_size,category,barcode,strength,uses,image_url', { count: 'exact' });
-
-    const search = filters.search?.trim().replace(/[,()]/g, ' ').trim();
-    if (search) {
-      const escaped = search.replace(/([%_])/g, '\\$1');
-      productQuery = productQuery.or(
-        `name.ilike.%${escaped}%,arabic_name.ilike.%${escaped}%,dosage.ilike.%${escaped}%,barcode.ilike.%${escaped}%,category.ilike.%${escaped}%`,
-      );
-    }
-    if (filters.category && filters.category !== 'all') {
-      productQuery = productQuery.eq('category', filters.category);
-    }
-
-    productQuery = productQuery
-      .order('name', { ascending: true })
-      .order('id', { ascending: true })
-      .range(safeOffset, safeOffset + limit - 1);
-
-    const [productResult, providerResult, categoryResult] = await Promise.all([
-      productQuery,
-      client.from('providers').select('id,provider_type,name,image_url,status,deleted_at'),
-      client.from('products').select('category').not('category', 'is', null).limit(1000),
-    ]);
-
-    if (productResult.error) throw new Error(`${productResult.error.code ?? 'DB_ERROR'}: ${productResult.error.message}`);
-    if (providerResult.error) throw new Error(`${providerResult.error.code ?? 'DB_ERROR'}: ${providerResult.error.message}`);
-    if (categoryResult.error) throw new Error(`${categoryResult.error.code ?? 'DB_ERROR'}: ${categoryResult.error.message}`);
-
-    const providers = providerResult.data ?? [];
-    const catalog = productResult.data ?? [];
-    const categoryNames = new Set<string>();
-    for (const row of categoryResult.data ?? []) {
-      if (row.category) categoryNames.add(String(row.category));
-    }
-
-    const categories: Specialty[] = Array.from(categoryNames).sort((left, right) => left.localeCompare(right)).map((category) => ({
-      id: category,
-      name: category,
-      description: '',
-      image: '',
-      isActive: true,
+    const rows = (queryTooBroad ? [] : data ?? []) as Record<string, unknown>[];
+    const firstTotal = rows.length ? Number(rows[0].total_count ?? 0) : 0;
+    const products: Product[] = rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      arabicName: row.arabic_name == null ? undefined : String(row.arabic_name),
+      description: row.description == null ? undefined : String(row.description),
+      strength: row.strength == null ? undefined : String(row.strength),
+      uses: row.uses == null ? undefined : String(row.uses),
+      barcode: row.barcode == null ? undefined : String(row.barcode),
+      dosage: row.dosage == null ? undefined : String(row.dosage),
+      packageSize: row.package_size == null ? undefined : String(row.package_size),
+      image: row.image_url == null ? undefined : String(row.image_url),
+      specialtyId: row.category == null ? 'general' : String(row.category),
+      sellerType: ProducerType.Store,
+      sellerId: '',
+      consumerPrice: 0,
+      discountPercentage: 0,
+      pharmacyPriceAfterDiscount: 0,
+      stockQuantity: null,
+      isAvailable: false,
     }));
 
-    const storeNames: Record<string, string> = {};
-    const manufacturerNames: Record<string, string> = {};
-    for (const provider of providers) {
-      const id = String(provider.id);
-      if (provider.provider_type === 'store') storeNames[id] = String(provider.name ?? 'Unknown store');
-      if (provider.provider_type === 'manufacturer') manufacturerNames[id] = String(provider.name ?? 'Unknown manufacturer');
-    }
+    const categoryResult = await client.from('products').select('category').not('category', 'is', null).limit(1000);
+    if (categoryResult.error) throw new Error(`${categoryResult.error.code ?? 'DB_ERROR'}: ${categoryResult.error.message}`);
+    const categories: Specialty[] = Array.from(new Set((categoryResult.data ?? []).map((row) => String(row.category)).filter(Boolean)))
+      .sort((left, right) => left.localeCompare(right))
+      .map((category) => ({ id: category, name: category, description: '', image: '', isActive: true }));
 
-    const productIds = catalog.map((row) => String(row.id));
-    let offerQuery = client
-      .from('product_offers')
-      .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available')
-      .in('product_id', productIds);
-
-    if (filters.providerType && filters.providerType !== 'all') {
-      const providerIds = providers
-        .filter((provider) => provider.provider_type === filters.providerType && provider.deleted_at == null)
-        .map((provider) => String(provider.id));
-      offerQuery = providerIds.length > 0
-        ? offerQuery.in('provider_id', providerIds)
-        : offerQuery.in('provider_id', ['00000000-0000-0000-0000-000000000000']);
-    }
-
-    if (filters.availability === 'active') offerQuery = offerQuery.eq('is_available', true);
-    if (filters.availability === 'inactive') offerQuery = offerQuery.eq('is_available', false);
-
-    if (filters.stock === 'available') {
-      offerQuery = offerQuery.gt('stock_quantity', 0).eq('is_available', true);
-    } else if (filters.stock === 'low_stock') {
-      offerQuery = offerQuery.gt('stock_quantity', 0).lte('stock_quantity', 5).eq('is_available', true);
-    } else if (filters.stock === 'out_of_stock') {
-      offerQuery = offerQuery.lte('stock_quantity', 0);
-    }
-
-    const offerResult = productIds.length > 0
-      ? await offerQuery.order('provider_id', { ascending: true }).order('product_id', { ascending: true })
-      : { data: [], error: null };
-
-    if (offerResult.error) throw new Error(`${offerResult.error.code ?? 'DB_ERROR'}: ${offerResult.error.message}`);
-
-    const offerRows = offerResult.data ?? [];
-    const hasOfferFilters = Boolean(
-      (filters.providerType && filters.providerType !== 'all')
-      || (filters.stock && filters.stock !== 'all')
-      || (filters.availability && filters.availability !== 'all'),
-    );
-
-    const mapped: Product[] = [];
-    for (const catalogProduct of catalog) {
-      const productId = String(catalogProduct.id);
-      const offers = offerRows.filter((offer) => String(offer.product_id) === productId);
-      const category = catalogProduct.category ? String(catalogProduct.category) : 'general';
-
-      if (offers.length === 0) {
-        if (!hasOfferFilters) {
-          mapped.push({
-            id: productId,
-            name: String(catalogProduct.name ?? ''),
-            arabicName: catalogProduct.arabic_name == null ? undefined : String(catalogProduct.arabic_name),
-            strength: catalogProduct.strength == null ? undefined : String(catalogProduct.strength),
-            uses: catalogProduct.uses == null ? undefined : String(catalogProduct.uses),
-            image: catalogProduct.image_url == null ? undefined : String(catalogProduct.image_url),
-            specialtyId: category,
-            sellerType: ProducerType.Store,
-            sellerId: '',
-            barcode: catalogProduct.barcode ? String(catalogProduct.barcode) : undefined,
-            dosage: catalogProduct.dosage ? String(catalogProduct.dosage) : undefined,
-            packageSize: catalogProduct.package_size ? String(catalogProduct.package_size) : undefined,
-            consumerPrice: 0,
-            discountPercentage: 0,
-            pharmacyPriceAfterDiscount: 0,
-            stockQuantity: null,
-            isAvailable: false,
-          });
-        }
-        continue;
-      }
-
-      for (const offer of offers) {
-        const providerId = String(offer.provider_id);
-        const provider = providers.find((row) => String(row.id) === providerId);
-        if (!provider) continue;
-        mapped.push({
-          id: productId,
-          name: String(catalogProduct.name ?? ''),
-          specialtyId: category,
-          sellerType: provider.provider_type === 'store' ? ProducerType.Store : ProducerType.Manufacturer,
-          sellerId: providerId,
-          barcode: catalogProduct.barcode ? String(catalogProduct.barcode) : undefined,
-          dosage: catalogProduct.dosage ? String(catalogProduct.dosage) : undefined,
-          packageSize: catalogProduct.package_size ? String(catalogProduct.package_size) : undefined,
-          consumerPrice: Number(offer.consumer_price ?? 0),
-          discountPercentage: Number(offer.discount_percentage ?? 0),
-          pharmacyPriceAfterDiscount: offer.pharmacist_price == null ? 0 : Number(offer.pharmacist_price),
-          stockQuantity: offer.stock_quantity == null ? null : Number(offer.stock_quantity),
-          isAvailable: Boolean(offer.is_available),
-        });
-      }
-    }
-
-    if (filters.sortMode === 'priceAsc') mapped.sort((left, right) => left.pharmacyPriceAfterDiscount - right.pharmacyPriceAfterDiscount);
-    if (filters.sortMode === 'priceDesc') mapped.sort((left, right) => right.pharmacyPriceAfterDiscount - left.pharmacyPriceAfterDiscount);
-    if (filters.sortMode === 'discount') mapped.sort((left, right) => right.discountPercentage - left.discountPercentage);
-    if (filters.sortMode === 'stockAsc') mapped.sort((left, right) => (left.stockQuantity ?? Number.MAX_SAFE_INTEGER) - (right.stockQuantity ?? Number.MAX_SAFE_INTEGER));
-    if (filters.sortMode === 'stockDesc') mapped.sort((left, right) => (right.stockQuantity ?? Number.MAX_SAFE_INTEGER) - (left.stockQuantity ?? Number.MAX_SAFE_INTEGER));
-
-    const total = productResult.count ?? safeOffset + catalog.length;
     return {
-      products: mapped,
+      products,
       categories,
-      storeNames,
-      manufacturerNames,
-      nextOffset: safeOffset + catalog.length,
-      hasMore: safeOffset + catalog.length < total,
+      storeNames: {},
+      manufacturerNames: {},
+      nextOffset: safeOffset + products.length,
+      hasMore: safeOffset + products.length < firstTotal,
+      queryTooBroad,
     };
   }
 
@@ -1013,7 +919,11 @@ export class SupabaseProviderDatabase {
     });
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
 
-    const products: Product[] = (data ?? []).map((row: unknown) => {
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const totalCount = rows.length ? Number(rows[0].total_count ?? rows.length) : 0;
+    const pageRows = rows;
+
+    const products: Product[] = pageRows.map((row: unknown) => {
       const raw = row as Record<string, unknown>;
       const consumerPrice = Number(raw.consumer_price ?? 0);
       const discount = Number(raw.discount_percentage ?? 0);
@@ -1061,14 +971,15 @@ export class SupabaseProviderDatabase {
     const safeOffset = Math.max(0, offset);
     const { data, error } = await client.rpc('search_catalog_products', {
       p_search: search.trim() || null,
-      p_limit: limit + 1,
+      p_limit: limit,
       p_offset: safeOffset,
     });
+    if (isSearchQueryTooBroad(error)) return { products: [], nextOffset: safeOffset, hasMore: false, totalCount: 0, queryTooBroad: true };
     if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
 
-    const rows = (data ?? []) as Record<string, unknown>[];
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const pageRows = (data ?? []) as Record<string, unknown>[];
+    const totalCount = pageRows.length ? Number(pageRows[0].total_count ?? pageRows.length) : 0;
+    const hasMore = safeOffset + pageRows.length < totalCount;
     const products: CatalogSearchProduct[] = pageRows.map((row) => {
       const rawOffers = Array.isArray(row.available_offers) ? row.available_offers : [];
       const availableOffers: CatalogOfferSummary[] = rawOffers.map((rawOffer) => {
@@ -1108,7 +1019,7 @@ export class SupabaseProviderDatabase {
       };
     });
 
-    return { products, nextOffset: safeOffset + pageRows.length, hasMore };
+    return { products, nextOffset: safeOffset + pageRows.length, hasMore, totalCount };
   }
 
   async searchEligibleOffers(search: string, offset = 0, pageSize = 25): Promise<SearchOfferPage> {
@@ -1118,41 +1029,19 @@ export class SupabaseProviderDatabase {
     const safeOffset = Math.max(0, offset);
     const normalizedSearch = search.trim() || null;
 
-    const newRpcResult = await client.rpc('search_eligible_offers', {
+    const rpcResult = await client.rpc('search_eligible_offers', {
       p_search: normalizedSearch,
-      p_limit: limit + 1,
+      p_limit: limit,
       p_offset: safeOffset,
     });
 
-    let data: unknown[] | null = newRpcResult.data;
-    let error = newRpcResult.error;
+    if (isSearchQueryTooBroad(rpcResult.error)) return { offers: [], nextOffset: safeOffset, hasMore: false, totalCount: 0, queryTooBroad: true };
+    if (rpcResult.error) throw new Error(`${rpcResult.error.code ?? 'DB_ERROR'}: ${rpcResult.error.message}`);
+    const data = rpcResult.data as unknown[] | null;
 
-    if (error) {
-      const code = String(error.code ?? '').toUpperCase();
-      const errorWithContext = error as typeof error & { details?: unknown; hint?: unknown };
-      const errorContext = [error.message, errorWithContext.details, errorWithContext.hint]
-        .filter((value) => value != null)
-        .map((value) => String(value).toLowerCase())
-        .join(' ');
-      const rpcMissing = (code === 'PGRST202' || code === '42883')
-        && errorContext.includes('search_eligible_offers');
-
-      if (rpcMissing) {
-        const legacyResult = await client.rpc('list_eligible_offers', {
-          p_search: normalizedSearch,
-          p_limit: limit + 1,
-          p_offset: safeOffset,
-        });
-        data = legacyResult.data as unknown[] | null;
-        error = legacyResult.error;
-      }
-    }
-
-    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
-
-    const rows = (data ?? []) as Record<string, unknown>[];
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const pageRows = (data ?? []) as Record<string, unknown>[];
+    const totalCount = pageRows.length ? Number(pageRows[0].total_count ?? pageRows.length) : 0;
+    const hasMore = safeOffset + pageRows.length < totalCount;
     const offers: SearchOffer[] = pageRows.map((row) => {
       const consumerPrice = Number(row.consumer_price ?? 0);
       const discountPercentage = Number(row.discount_percentage ?? 0);
@@ -1184,7 +1073,7 @@ export class SupabaseProviderDatabase {
       };
     });
 
-    return { offers, nextOffset: safeOffset + pageRows.length, hasMore };
+    return { offers, nextOffset: safeOffset + pageRows.length, hasMore, totalCount };
   }
 
   async searchProductAlternatives(sourceProductId: string, offset = 0, pageSize = 25): Promise<AlternativeSearchPage> {
@@ -1309,6 +1198,57 @@ export class SupabaseProviderDatabase {
     });
 
     return { offers, nextOffset: safeOffset + pageRows.length, hasMore };
+  }
+
+  async searchAdminProviderOffers(filters: { search?: string; providerId?: string; providerType?: 'all' | 'store' | 'manufacturer'; category?: string; stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock'; availability?: 'all' | 'active' | 'inactive'; sortMode?: 'updated' | 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'; sortExplicit?: boolean }, offset = 0, pageSize = 25): Promise<SearchOfferPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const limit = Math.max(1, Math.min(pageSize, 100));
+    const safeOffset = Math.max(0, offset);
+    const { data, error } = await client.rpc('search_admin_provider_offers', {
+      p_search: filters.search?.trim() || null,
+      p_provider_id: filters.providerId || null,
+      p_provider_type: filters.providerType || null,
+      p_category: filters.category || null,
+      p_stock: filters.stock || null,
+      p_availability: filters.availability || null,
+      p_sort: filters.sortMode || 'updated',
+      p_limit: limit,
+      p_offset: safeOffset,
+      p_sort_explicit: filters.sortExplicit === true,
+    });
+    if (isSearchQueryTooBroad(error)) return { offers: [], nextOffset: safeOffset, hasMore: false, totalCount: 0, queryTooBroad: true };
+    if (error) throw new Error(`${error.code ?? 'DB_ERROR'}: ${error.message}`);
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const totalCount = rows.length ? Number(rows[0].total_count ?? rows.length) : 0;
+    const offers: SearchOffer[] = rows.map((row) => {
+      const consumerPrice = Number(row.consumer_price ?? 0);
+      const discountPercentage = Number(row.discount_percentage ?? 0);
+      return {
+        providerId: String(row.provider_id ?? ''),
+        providerName: String(row.provider_name ?? ''),
+        providerType: String(row.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
+        productId: String(row.product_id ?? ''),
+        productName: String(row.product_name ?? ''),
+        arabicName: row.arabic_name == null ? undefined : String(row.arabic_name),
+        strength: row.strength == null ? undefined : String(row.strength),
+        dosage: row.dosage == null ? undefined : String(row.dosage),
+        packageSize: row.package_size == null ? undefined : String(row.package_size),
+        barcode: row.barcode == null ? undefined : String(row.barcode),
+        description: row.description == null ? undefined : String(row.description),
+        uses: row.uses == null ? undefined : String(row.uses),
+        category: row.category == null ? undefined : String(row.category),
+        activeIngredientIds: [],
+        activeIngredientNames: [],
+        imageUrl: row.image_url == null ? undefined : String(row.image_url),
+        consumerPrice,
+        discountPercentage,
+        pharmacistPrice: row.pharmacist_price == null ? calculatePharmacistPrice(consumerPrice, discountPercentage) : Number(row.pharmacist_price),
+        stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+        isAvailable: Boolean(row.is_available),
+      };
+    });
+    return { offers, nextOffset: safeOffset + offers.length, hasMore: safeOffset + offers.length < totalCount, totalCount };
   }
 
   private async hydrateOrders(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {

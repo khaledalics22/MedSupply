@@ -132,6 +132,9 @@ class ProviderAwareDatabase extends Database {
   getOfferByProviderProductAsync(providerId: string, productId: string) {
     return this.supabaseProviders.getOfferByProviderProduct(providerId, productId);
   }
+  searchAdminProviderOffersAsync(filters: { search?: string; providerId?: string; providerType?: 'all' | 'store' | 'manufacturer'; category?: string; stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock'; availability?: 'all' | 'active' | 'inactive'; sortMode?: 'updated' | 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'; sortExplicit?: boolean }, offset = 0, pageSize = 25) {
+    return this.supabaseProviders.searchAdminProviderOffers(filters, offset, pageSize);
+  }
 }
 
 export const iocContainer = IoCContainer.getInstance();

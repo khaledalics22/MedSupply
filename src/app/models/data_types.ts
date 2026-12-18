@@ -273,6 +273,7 @@ export type AdminProductOverviewFilters = {
   stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock';
   availability?: 'all' | 'active' | 'inactive';
   sortMode?: 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc';
+  sortExplicit?: boolean;
 };
 
 export interface AdminProductOverviewPage {
@@ -282,6 +283,7 @@ export interface AdminProductOverviewPage {
   manufacturerNames: Record<string, string>;
   nextOffset: number;
   hasMore: boolean;
+  queryTooBroad?: boolean;
 }
 
 export interface BestPriceOfferPage {
@@ -307,6 +309,7 @@ export interface SearchOffer {
   category?: string;
   activeIngredientIds: string[];
   activeIngredientNames: string[];
+  imageUrl?: string;
   consumerPrice: number;
   discountPercentage: number;
   pharmacistPrice: number;
@@ -318,6 +321,8 @@ export interface SearchOfferPage {
   offers: SearchOffer[];
   nextOffset: number;
   hasMore: boolean;
+  totalCount?: number;
+  queryTooBroad?: boolean;
 }
 
 export interface CatalogOfferSummary {
@@ -353,6 +358,8 @@ export interface CatalogSearchPage {
   products: CatalogSearchProduct[];
   nextOffset: number;
   hasMore: boolean;
+  totalCount?: number;
+  queryTooBroad?: boolean;
 }
 
 export interface AlternativeSearchProduct extends CatalogSearchProduct {
