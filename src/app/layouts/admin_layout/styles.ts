@@ -11,6 +11,7 @@ export default StyleSheet.create({
   logoutButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   profileButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF' },
+  importButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF4FF' },
   scrollContent: { padding: 16, paddingBottom: 32 },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   summaryCardWrapper: { width: '48%', minWidth: 150, flexGrow: 1 },

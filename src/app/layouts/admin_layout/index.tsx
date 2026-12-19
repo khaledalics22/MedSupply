@@ -40,6 +40,7 @@ export default function AdminLayout({
   onProviderManagement,
   onProductListings,
   onOffers,
+  onImportFromExcel,
   onOrderSelected,
 }: {
   onManageOrders: (
@@ -52,6 +53,7 @@ export default function AdminLayout({
   onProviderManagement: () => void;
   onProductListings: () => void;
   onOffers: () => void;
+  onImportFromExcel: () => void;
   onOrderSelected: (orderId: string) => void;
 }) {
   const { user } = useAuthState();
@@ -178,6 +180,14 @@ export default function AdminLayout({
           </View>
           <View style={styles.headerActions}>
             <TouchableOpacity
+              style={styles.importButton}
+              onPress={onImportFromExcel}
+              accessibilityLabel={t("importFromExcel", language)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="document-text-outline" size={20} color="#208AEF" />
+            </TouchableOpacity>
+            <TouchableOpacity
               style={styles.profileButton}
               onPress={onProfile}
               accessibilityLabel={t("profile", language)}
@@ -236,6 +246,14 @@ export default function AdminLayout({
             </Text>
           </View>
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.importButton}
+              onPress={onImportFromExcel}
+              accessibilityLabel={t("importFromExcel", language)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="document-text-outline" size={20} color="#208AEF" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.profileButton}
               onPress={onProfile}
@@ -308,6 +326,14 @@ export default function AdminLayout({
           </Text>
         </View>
         <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.importButton}
+            onPress={onImportFromExcel}
+            accessibilityLabel={t("importFromExcel", language)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="document-text-outline" size={20} color="#208AEF" />
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.profileButton}
             onPress={onProfile}

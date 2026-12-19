@@ -108,7 +108,7 @@ function AppContent() {
   const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
   const [selectedOfferProviderId, setSelectedOfferProviderId] = useState<string | null>(null);
   const [selectedOfferProductId, setSelectedOfferProductId] = useState<string | null>(null);
-  const [excelImportOrigin, setExcelImportOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
+  const [excelImportOrigin, setExcelImportOrigin] = useState<'dashboard' | 'admin-offers' | 'provider-details'>('admin-offers');
   const [excelImportProviderId, setExcelImportProviderId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -360,7 +360,7 @@ function AdminApp() {
   const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
   const [selectedOfferProviderId, setSelectedOfferProviderId] = useState<string | null>(null);
   const [selectedOfferProductId, setSelectedOfferProductId] = useState<string | null>(null);
-  const [excelImportOrigin, setExcelImportOrigin] = useState<'admin-offers' | 'provider-details'>('admin-offers');
+  const [excelImportOrigin, setExcelImportOrigin] = useState<'dashboard' | 'admin-offers' | 'provider-details'>('admin-offers');
   const [excelImportProviderId, setExcelImportProviderId] = useState<string | undefined>(undefined);
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
@@ -562,6 +562,7 @@ function AdminApp() {
     onProviderManagement={() => setScreen('provider-management')}
     onProductListings={() => { setProductOverviewStockFilter('all'); setScreen('product-overview'); }}
     onOffers={() => setScreen('admin-offers')}
+    onImportFromExcel={() => { setExcelImportOrigin('dashboard'); setExcelImportProviderId(undefined); setScreen('offer-excel-import'); }}
     onOrderSelected={(orderId) => { setSelectedOrderId(orderId); setScreen('admin-order-detail'); }}
     />;
 }
