@@ -26,6 +26,7 @@ import {
   type ManufacturerPage,
   type BulkOfferImportRow,
   type BulkOfferImportResult,
+  type SearchOffer,
 } from './data_types';
 
 export type StockStatusName = 'available' | 'low_stock' | 'out_of_stock';
@@ -138,6 +139,7 @@ export abstract class Database {
   abstract searchEligibleOffersAsync(search: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
   abstract searchProductAlternativesAsync(sourceProductId: string, offset?: number, pageSize?: number): Promise<AlternativeSearchPage>;
   abstract searchAdminProviderOffersAsync(filters: { search?: string; providerId?: string; providerType?: 'all' | 'store' | 'manufacturer'; category?: string; stock?: 'all' | 'available' | 'low_stock' | 'out_of_stock'; availability?: 'all' | 'active' | 'inactive'; sortMode?: 'updated' | 'name' | 'priceAsc' | 'priceDesc' | 'discount' | 'stockAsc' | 'stockDesc'; sortExplicit?: boolean }, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
+  abstract getAdminOfferByProviderProductAsync(providerId: string, productId: string): Promise<SearchOffer | undefined>;
 
   abstract getProductCategoriesAsync(): Promise<Specialty[]>;
   abstract getCategoryOffersAsync(category: string, offset?: number, pageSize?: number): Promise<SearchOfferPage>;
@@ -647,5 +649,8 @@ export class MockDatabase extends Database {
     if (!product) return undefined;
     if (product.sellerId !== providerId) return undefined;
     return product;
+  }
+  async getAdminOfferByProviderProductAsync(providerId: string, productId: string): Promise<SearchOffer | undefined> {
+    return undefined;
   }
 }

@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
 import type { SearchOffer } from '../../models/data_types';
 import { useAppState } from '../../state/app_state';
-import ProductImage from '../../components/product_image';
+import OfferCard from '../../components/offer_card';
 import styles from './styles';
 
 type OfferRow = SearchOffer;
@@ -163,23 +163,12 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
           onRefresh={refresh}
           ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? (isArabic ? 'البحث واسع جدًا. اكتب 3 أحرف على الأقل.' : 'Search is too broad. Type at least 3 characters.') : (isArabic ? 'لا توجد عروض.' : 'No offers found.')}</Text></View>}
           renderItem={({ item }) => (
-            <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onOfferSelected(item.providerId, item.productId)} activeOpacity={0.8}>
-              <View style={styles.icon}><Ionicons name="pricetag-outline" size={22} color="#208AEF" /></View>
-              <View style={styles.info}>
-                <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{isArabic && item.arabicName ? item.arabicName : item.productName}</Text>
-                <TouchableOpacity onPress={() => onProviderSelected(item.providerId)} activeOpacity={0.7}>
-                  <Text style={[styles.providerName, { textAlign, writingDirection: textDirection }]}>{t('providerLabel', language)}: {item.providerName}</Text>
-                  <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.providerType === 'store' ? t('store', language) : item.providerType === 'manufacturer' ? t('manufacturer', language) : item.providerType}</Text>
-                </TouchableOpacity>
-                <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {item.stockQuantity} • {t(item.isAvailable ? 'active' : 'inactive', language)}</Text>
-                <View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-                  <Text style={styles.consumer}>{item.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
-                  <Text style={styles.pharmacist}>{item.pharmacistPrice.toFixed(2)} {t('currencyEGP', language)}</Text>
-                  <Text style={styles.discount}>-{item.discountPercentage}%</Text>
-                </View>
-              </View>
-              <ProductImage uri={item.imageUrl} style={styles.offerImage} />
-            </TouchableOpacity>
+            <OfferCard
+              offer={item}
+              language={language}
+              onPress={() => onOfferSelected(item.providerId, item.productId)}
+              onProviderPress={() => onProviderSelected(item.providerId)}
+            />
           )}
           onEndReached={loadMore}
           onEndReachedThreshold={0.1}

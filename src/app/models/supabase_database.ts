@@ -1531,6 +1531,66 @@ export class SupabaseProviderDatabase {
       rejected: Number(result.rejected ?? 0),
     };
   }
+
+  async getAdminOfferByProviderProduct(providerId: string, productId: string): Promise<SearchOffer | undefined> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+
+    let result = await client
+      .from('product_offers')
+      .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,providers(id,name,provider_type),products(id,name,arabic_name,strength,dosage,package_size,barcode,description,uses,category,image_url)')
+      .eq('provider_id', providerId)
+      .eq('product_id', productId)
+      .maybeSingle();
+
+    if (result.error) {
+      result = await client
+        .from('product_offers')
+        .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,providers(id,name,provider_type),products(id,name,arabic_name,strength,dosage,package_size,barcode,description,uses,category)')
+        .eq('provider_id', providerId)
+        .eq('product_id', productId)
+        .maybeSingle();
+    }
+
+    if (result.error) throw new Error(`${result.error.code ?? 'DB_ERROR'}: ${result.error.message}`);
+    const row = result.data as Record<string, unknown> | null;
+    if (!row) return undefined;
+
+    const provider = Array.isArray(row.providers)
+      ? row.providers[0] as Record<string, unknown> | undefined
+      : row.providers as Record<string, unknown> | null;
+    const product = Array.isArray(row.products)
+      ? row.products[0] as Record<string, unknown> | undefined
+      : row.products as Record<string, unknown> | null;
+
+    const consumerPrice = Number(row.consumer_price ?? 0);
+    const discountPercentage = Number(row.discount_percentage ?? 0);
+    return {
+      providerId,
+      providerName: String(provider?.name ?? ''),
+      providerType: String(provider?.provider_type) === 'manufacturer' ? 'manufacturer' : 'store',
+      productId,
+      productName: String(product?.name ?? ''),
+      arabicName: product?.arabic_name == null ? undefined : String(product.arabic_name),
+      strength: product?.strength == null ? undefined : String(product.strength),
+      dosage: product?.dosage == null ? undefined : String(product.dosage),
+      packageSize: product?.package_size == null ? undefined : String(product.package_size),
+      barcode: product?.barcode == null ? undefined : String(product.barcode),
+      description: product?.description == null ? undefined : String(product.description),
+      uses: product?.uses == null ? undefined : String(product.uses),
+      category: product?.category == null ? undefined : String(product.category),
+      activeIngredientIds: [],
+      activeIngredientNames: [],
+      imageUrl: product?.image_url == null ? undefined : String(product.image_url),
+      consumerPrice,
+      discountPercentage,
+      pharmacistPrice: row.pharmacist_price == null
+        ? calculatePharmacistPrice(consumerPrice, discountPercentage)
+        : Number(row.pharmacist_price),
+      stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+      isAvailable: Boolean(row.is_available),
+    };
+  }
 }
 
 export const supabaseProviderDatabase = new SupabaseProviderDatabase();

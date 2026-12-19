@@ -2,31 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
-import { supabase } from '../../../lib/supabase';
-import ProductImage from '../../components/product_image';
-import { calculatePharmacistPrice } from '../../models/database';
+import { iocContainer } from '../../models/ioc_container';
+import type { SearchOffer } from '../../models/data_types';
+import { formatOfferStock, OfferDetailField, OfferPricing } from '../../components/offer_presentation';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
+import ProductImage from '../../components/product_image';
 
-type OfferDetails = {
-  providerId: string;
-  providerName: string;
-  providerType: string;
-  productId: string;
-  productName: string;
-  arabicName: string;
-  strength: string;
-  uses: string;
-  category: string;
-  description: string;
-  imageUrl: string;
-  consumerPrice: number;
-  discountPercentage: number;
-  pharmacistPrice: number;
-  stockQuantity: number | null;
-  isAvailable: boolean;
-};
+type OfferDetails = SearchOffer;
 
 export default function AdminOfferDetailLayout({ providerId, productId, onBack, onProviderDetails }: { providerId: string; productId: string; onBack: () => void; onProviderDetails: (providerId: string) => void }) {
   const { language } = useAppState();
@@ -42,47 +26,9 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
     const load = async () => {
       setLoading(true); setError('');
       try {
-        if (!supabase) throw new Error('Supabase is not configured.');
-        let result = await supabase
-          .from('product_offers')
-          .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,providers(id,name,provider_type),products(id,name,arabic_name,strength,uses,category,description,image_url)')
-          .eq('provider_id', providerId)
-          .eq('product_id', productId)
-          .maybeSingle();
-        if (result.error) {
-          result = await supabase
-            .from('product_offers')
-            .select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,providers(id,name,provider_type),products(id,name,arabic_name,strength,uses,category,description)')
-            .eq('provider_id', providerId)
-            .eq('product_id', productId)
-            .maybeSingle();
-        }
-        if (result.error) throw result.error;
+        const row = await iocContainer.getDatabase().getAdminOfferByProviderProductAsync(providerId, productId);
         if (!active) return;
-        const row = result.data as Record<string, unknown> | null;
-        if (!row) { setOffer(null); return; }
-        const provider = Array.isArray(row.providers) ? row.providers[0] as Record<string, unknown> : row.providers as Record<string, unknown>;
-        const product = Array.isArray(row.products) ? row.products[0] as Record<string, unknown> : row.products as Record<string, unknown>;
-        const consumerPrice = Number(row.consumer_price ?? 0);
-        const discountPercentage = Number(row.discount_percentage ?? 0);
-        setOffer({
-          providerId,
-          providerName: String(provider?.name ?? providerId),
-          providerType: String(provider?.provider_type ?? ''),
-          productId,
-          productName: String(product?.name ?? productId),
-          arabicName: String(product?.arabic_name ?? ''),
-          strength: String(product?.strength ?? ''),
-          uses: String(product?.uses ?? ''),
-          category: String(product?.category ?? ''),
-          description: String(product?.description ?? ''),
-          imageUrl: String(product?.image_url ?? ''),
-          consumerPrice,
-          discountPercentage,
-          pharmacistPrice: row.pharmacist_price == null ? calculatePharmacistPrice(consumerPrice, discountPercentage) : Number(row.pharmacist_price),
-          stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
-          isAvailable: Boolean(row.is_available),
-        });
+        setOffer(row ?? null);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر تحميل تفاصيل العرض.' : 'Unable to load offer details.'));
       } finally {
@@ -106,27 +52,28 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
         <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'العرض غير موجود.' : 'Offer not found.'}</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          <ProductImage uri={offer.imageUrl} style={styles.image} />
+          <ProductImage 
+            uri={offer.imageUrl}
+            style={styles.image}
+          />
           <View style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'معلومات المنتج' : 'Product information'}</Text>
-            <DetailField isArabic={isArabic} label={isArabic ? 'الاسم بالإنجليزية' : 'English name'} value={offer.productName} />
-            <DetailField isArabic={isArabic} label={isArabic ? 'الاسم بالعربية' : 'Arabic name'} value={offer.arabicName || '—'} />
-            <DetailField isArabic={isArabic} label={t('strength', language)} value={offer.strength || '—'} />
-            <DetailField isArabic={isArabic} label={isArabic ? 'الاستخدامات' : 'Uses'} value={offer.uses || '—'} />
-            <DetailField isArabic={isArabic} label={t('categoryLabel', language)} value={offer.category || '—'} />
+            <OfferDetailField language={language} label={isArabic ? 'الاسم بالإنجليزية' : 'English name'} value={offer.productName} />
+            <OfferDetailField language={language} label={isArabic ? 'الاسم بالعربية' : 'Arabic name'} value={offer.arabicName || '—'} />
+            <OfferDetailField language={language} label={t('strength', language)} value={offer.strength || '—'} />
+            <OfferDetailField language={language} label={t('usesLabel', language)} value={offer.uses || '—'} />
+            <OfferDetailField language={language} label={t('categoryLabel', language)} value={offer.category || '—'} />
           </View>
           <View style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'معلومات العرض' : 'Offer information'}</Text>
-            <DetailField isArabic={isArabic} label={t('consumerPrice', language)} value={`${offer.consumerPrice.toFixed(2)} ${t('currencyEGP', language)}`} />
-            <DetailField isArabic={isArabic} label={t('discount', language)} value={`${offer.discountPercentage}%`} />
-            <DetailField isArabic={isArabic} label={t('pharmacistPrice', language)} value={`${offer.pharmacistPrice.toFixed(2)} ${t('currencyEGP', language)}`} />
-            <DetailField isArabic={isArabic} label={t('stockQuantity', language)} value={offer.stockQuantity == null ? (isArabic ? 'غير محدود' : 'Unlimited') : String(offer.stockQuantity)} />
-            <DetailField isArabic={isArabic} label={t('availability', language)} value={t(offer.isAvailable ? 'active' : 'inactive', language)} />
+            <OfferPricing offer={offer} language={language} />
+            <OfferDetailField language={language} label={t('stockQuantity', language)} value={formatOfferStock(offer, language)} />
+            <OfferDetailField language={language} label={t('availability', language)} value={t(offer.isAvailable ? 'active' : 'inactive', language)} />
           </View>
           <View style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'المورّد المرتبط' : 'Associated provider'}</Text>
-            <DetailField isArabic={isArabic} label={isArabic ? 'المورّد' : 'Provider'} value={offer.providerName} />
-            <DetailField isArabic={isArabic} label={isArabic ? 'النوع' : 'Type'} value={offer.providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
+            <OfferDetailField language={language} label={isArabic ? 'المورّد' : 'Provider'} value={offer.providerName} />
+            <OfferDetailField language={language} label={isArabic ? 'النوع' : 'Type'} value={offer.providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
             <TouchableOpacity style={styles.providerButton} onPress={() => onProviderDetails(offer.providerId)}>
               <Ionicons name="business-outline" size={18} color="#208AEF" />
               <Text style={styles.providerButtonText}>{isArabic ? 'فتح تفاصيل المورّد' : 'Open provider details'}</Text>
@@ -136,10 +83,4 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
       )}
     </View>
   );
-}
-
-function DetailField({ isArabic, label, value }: { isArabic: boolean; label: string; value: string }) {
-  const textDirection = isArabic ? 'rtl' : 'ltr';
-  const textAlign = isArabic ? 'right' : 'left';
-  return <View style={styles.field}><Text style={[styles.fieldLabel, { textAlign, writingDirection: textDirection }]}>{label}</Text><Text style={[styles.fieldValue, { textAlign, writingDirection: textDirection }]}>{value}</Text></View>;
 }
