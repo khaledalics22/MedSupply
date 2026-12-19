@@ -10,6 +10,7 @@ import { getStockStatus } from '../../models/database';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import { getLocalizedCategoryName } from '../../utils/category_localization';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 export default function AdminProductOverviewLayout({ onBack, onProductSelected, initialStockFilter }: { onBack: () => void; onProductSelected: (product: Product) => void; initialStockFilter?: 'all' | 'available' | 'low_stock' | 'out_of_stock' }) {
@@ -176,18 +177,18 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         refreshing={loading && products.length > 0}
         onRefresh={() => setRefreshVersion((value) => value + 1)}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 16, alignItems: 'center' }}><ActivityIndicator color="#208AEF" /></View> : undefined}
-        ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? (isArabic ? 'البحث واسع جدًا. اكتب 3 أحرف على الأقل.' : 'Search is too broad. Type at least 3 characters.') : t('tryChangeFilters', language)}</Text></View>}
+        ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? lt('searchTooBroad', language) : t('tryChangeFilters', language)}</Text></View>}
         renderItem={({ item }: { item: Product }) => (
           <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onProductSelected(item)} activeOpacity={0.8}>
             <ProductImage uri={item.image} style={styles.productImage} />
             <View style={styles.info}>
-              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاسم بالإنجليزية' : 'English name'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{t('englishProductName', language)}</Text>
               <Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{item.name}</Text>
-              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاسم بالعربية' : 'Arabic name'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{t('arabicProductName', language)}</Text>
               <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.arabicName || '—'}</Text>
               <Text style={[styles.fieldLabel, { textAlign }]}>{t('strength', language)}</Text>
               <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.strength || '—'}</Text>
-              <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'الاستخدامات' : 'Uses'}</Text>
+              <Text style={[styles.fieldLabel, { textAlign }]}>{t('usesLabel', language)}</Text>
               <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{item.uses || '—'}</Text>
               <Text style={[styles.fieldLabel, { textAlign }]}>{t('categoryLabel', language)}</Text>
               <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{getLocalizedCategoryName(item.specialtyId, language, specialties.find((category) => category.id === item.specialtyId || category.legacyId === item.specialtyId)?.name ?? item.specialtyId)}</Text>

@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import SearchablePaginatedDropdown from '../../components/searchable_paginated_dropdown';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 type ProviderOption = { id: string; name: string; providerType: 'store' | 'manufacturer'; status: 'active' | 'inactive' };
@@ -44,7 +45,7 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
         if (!active || !data) return;
         setSelectedProvider({ id: String(data.id), name: String(data.name ?? ''), providerType: String(data.provider_type) as 'store' | 'manufacturer', status: String(data.status) as 'active' | 'inactive' });
       } catch {
-        if (active) setError(isArabic ? 'تعذر تحميل بيانات النموذج.' : 'Unable to load offer form data.');
+        if (active) setError(lt('unableLoadOfferFormData', language));
       }
     };
     void loadProvider();
@@ -59,14 +60,14 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
   }, [consumerPrice, discountPercentage]);
 
   const validate = () => {
-    if (!providerId) return isArabic ? 'يرجى اختيار مورّد.' : 'Please select a provider.';
-    if (!productId) return isArabic ? 'يرجى اختيار منتج.' : 'Please select a product.';
+    if (!providerId) return t('providerRequired', language);
+    if (!productId) return t('productRequired', language);
     const price = Number(consumerPrice);
     if (!consumerPrice.trim() || !Number.isFinite(price) || price < 0) return t('consumerPriceGreaterZero', language).replace('greater than zero', '0 or greater');
     const discount = Number(discountPercentage);
     if (!discountPercentage.trim() || !Number.isFinite(discount) || discount < 0 || discount > 100) return t('discountRangeValid', language);
-    if (!/^\d+$/.test(stockQuantity.trim())) return isArabic ? 'كمية المخزون يجب أن تكون عدداً صحيحاً غير سالب.' : 'Stock quantity must be a non-negative integer.';
-    if (selectedProvider?.status !== 'active' && isAvailable) return isArabic ? 'لا يمكن تفعيل عرض لمورّد غير نشط.' : 'An offer cannot be available while the provider is inactive.';
+    if (!/^\d+$/.test(stockQuantity.trim())) return lt('stockQuantityNonNegativeInteger', language);
+    if (selectedProvider?.status !== 'active' && isAvailable) return lt('offerInactiveProviderUnavailable', language);
     return '';
   };
 
@@ -84,7 +85,7 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
         .eq('product_id', productId)
         .maybeSingle();
       if (existingError) throw existingError;
-      if (existing) { setError(isArabic ? 'يوجد عرض بالفعل لهذا المورّد والمنتج.' : 'An offer already exists for this provider and product.'); setConfirmSave(false); return; }
+      if (existing) { setError(t('offerDuplicateError', language)); setConfirmSave(false); return; }
 
       const { error: rpcError } = await supabase.rpc('create_offer', { p_input: {
         provider_id: providerId,
@@ -95,12 +96,12 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
         is_available: isAvailable,
       } });
       if (rpcError) throw rpcError;
-      onSaved(isArabic ? 'تمت إضافة العرض بنجاح.' : 'Offer added successfully.');
+      onSaved(t('offerAddedSuccess', language));
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : '';
       setError(message.includes('already exists') || message.includes('23505')
-        ? (isArabic ? 'يوجد عرض بالفعل لهذا المورّد والمنتج.' : 'An offer already exists for this provider and product.')
-        : (isArabic ? 'تعذر إنشاء العرض.' : 'Unable to create offer.'));
+        ? t('offerDuplicateError', language)
+        : t('unableCreateOffer', language));
     } finally {
       setSaving(false); setConfirmSave(false);
     }
@@ -163,19 +164,19 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
     <KeyboardAvoidingView style={[styles.container, { direction: textDirection }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'إضافة عرض' : 'Add Offer'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{t('addOffer', language)}</Text>
         <View style={styles.headerSpace} />
       </View>
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         {error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{error}</Text> : null}
 
-        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'المورّد *' : 'Provider *'}</Text>
+        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('providerRequired', language)}</Text>
         <SearchablePaginatedDropdown<ProviderOption>
-          label={isArabic ? 'المورّد' : 'Provider'}
-          placeholder={isArabic ? 'اختر مورداً' : 'Select a provider'}
-          searchPlaceholder={isArabic ? 'البحث باسم المورّد' : 'Search provider by name'}
-          emptyText={isArabic ? 'لا يوجد مورّدون مطابقة.' : 'No matching providers.'}
-          errorText={isArabic ? 'تعذر تحميل المورّدين.' : 'Unable to load providers.'}
+          label={t('providerLabel', language)}
+          placeholder={t('selectProvider', language)}
+          searchPlaceholder={t('searchProviderByName', language)}
+          emptyText={t('noMatchingProviders', language)}
+          errorText={t('unableLoadProviders', language)}
           retryText={t('retry', language)}
           loadingText={t('loadingEllipsis', language)}
           selected={selectedProvider}
@@ -187,28 +188,28 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
           isArabic={isArabic}
         />
 
-        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'المنتج *' : 'Product *'}</Text>
+        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('productRequired', language)}</Text>
         <SearchablePaginatedDropdown<ProductOption>
-          label={isArabic ? 'المنتج' : 'Product'}
-          placeholder={isArabic ? 'اختر منتجاً' : 'Select a product'}
-          searchPlaceholder={isArabic ? 'البحث بالاسم أو الجرعة أو الباركود' : 'Search name, dosage or barcode'}
-          emptyText={isArabic ? 'لا توجد منتجات مطابقة.' : 'No matching products.'}
-          errorText={isArabic ? 'تعذر تحميل المنتجات.' : 'Unable to load products.'}
+          label={t('productName', language)}
+          placeholder={t('selectProduct', language)}
+          searchPlaceholder={t('searchProductOfferForm', language)}
+          emptyText={t('noMatchingOfferProducts', language)}
+          errorText={t('unableLoadOfferProducts', language)}
           retryText={t('retry', language)}
           loadingText={t('loadingEllipsis', language)}
           selected={selectedProduct}
           getOptionTitle={(product) => isArabic && product.arabicName ? product.arabicName : product.name}
           getOptionDetails={(product) => [
             !isArabic && product.arabicName ? product.arabicName : '',
-            product.dosage ? `${isArabic ? 'الجرعة' : 'Dosage'}: ${product.dosage}` : '',
-            product.strength ? `${isArabic ? 'القوة' : 'Strength'}: ${product.strength}` : '',
-            product.packageSize ? `${isArabic ? 'حجم العبوة' : 'Package'}: ${product.packageSize}` : '',
-            product.barcode ? `${isArabic ? 'الباركود' : 'Barcode'}: ${product.barcode}` : '',
-            product.description ? `${isArabic ? 'الوصف' : 'Description'}: ${product.description}` : '',
-            product.uses ? `${isArabic ? 'الاستخدامات' : 'Uses'}: ${product.uses}` : '',
-            product.sourceId ? `${isArabic ? 'معرّف المصدر' : 'Source ID'}: ${product.sourceId}` : '',
-            product.sourceSlug ? `${isArabic ? 'رمز المصدر' : 'Source slug'}: ${product.sourceSlug}` : '',
-            product.certification ? `${isArabic ? 'الشهادة' : 'Certification'}: ${product.certification}` : '',
+            product.dosage ? `${t('dosage', language)}: ${product.dosage}` : '',
+            product.strength ? `${t('strength', language)}: ${product.strength}` : '',
+            product.packageSize ? `${t('packageSize', language)}: ${product.packageSize}` : '',
+            product.barcode ? `${lt('barcode', language)}: ${product.barcode}` : '',
+            product.description ? `${t('descriptionLabel', language)}: ${product.description}` : '',
+            product.uses ? `${t('usesLabel', language)}: ${product.uses}` : '',
+            product.sourceId ? `${lt('sourceId', language)}: ${product.sourceId}` : '',
+            product.sourceSlug ? `${lt('sourceSlug', language)}: ${product.sourceSlug}` : '',
+            product.certification ? `${t('certification', language)}: ${product.certification}` : '',
           ].filter(Boolean).join(' • ')}
           fetchPage={fetchProductPage}
           onSelect={(product) => { setSelectedProduct(product); setProductId(product.id); }}
@@ -224,9 +225,9 @@ export default function AdminOfferFormLayout({ onBack, onSaved, preselectedProvi
 
         {pharmacistPrice !== null ? <View style={styles.calculated}><Text style={[styles.calculatedLabel, { textAlign, writingDirection: textDirection }]}>{t('pharmacistPrice', language)}</Text><Text style={[styles.calculatedValue, { textAlign, writingDirection: textDirection }]}>{pharmacistPrice.toFixed(2)} {t('currencyEGP', language)}</Text></View> : null}
 
-        <TouchableOpacity style={styles.saveButton} disabled={saving} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }}><Text style={styles.saveText}>{saving ? t('saving', language) : (isArabic ? 'إضافة العرض' : 'Add Offer')}</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.saveButton} disabled={saving} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }}><Text style={styles.saveText}>{saving ? t('saving', language) : t('addOffer', language)}</Text></TouchableOpacity>
       </ScrollView>
-      <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{isArabic ? 'إضافة هذا العرض؟' : 'Add this offer?'}</Text>{selectedProduct ? <Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{isArabic && selectedProduct.arabicName ? selectedProduct.arabicName : selectedProduct.name}</Text> : null}<View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save} disabled={saving}><Text style={styles.confirmText}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
+      <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{t('addOfferQuestion', language)}</Text>{selectedProduct ? <Text style={[styles.modalText, { textAlign, writingDirection: textDirection }]}>{isArabic && selectedProduct.arabicName ? selectedProduct.arabicName : selectedProduct.name}</Text> : null}<View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save} disabled={saving}><Text style={styles.confirmText}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
     </KeyboardAvoidingView>
   );
 }

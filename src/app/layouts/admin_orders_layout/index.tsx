@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import FilterPanel from '../../components/filter_panel';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 type ProviderOrderGroup = {
@@ -101,14 +102,14 @@ export default function AdminOrdersLayout({
     let active = true;
     const load = async () => {
       if (!isValidDate(startDate) || !isValidDate(endDate)) {
-        setDateError(isArabic ? 'يرجى إدخال نطاق تاريخ صالح.' : 'Please enter a valid date range.');
+        setDateError(lt('invalidDateRange', language));
         setLoading(false);
         setLoadingMore(false);
         setOrders([]);
         return;
       }
       if (startDate > endDate) {
-        setDateError(isArabic ? 'يجب ألا يتجاوز تاريخ البداية تاريخ النهاية.' : 'Start date cannot be after end date.');
+        setDateError(lt('invalidDateOrder', language));
         setLoading(false);
         setLoadingMore(false);
         setOrders([]);
@@ -172,7 +173,7 @@ export default function AdminOrdersLayout({
         const providerMap = new Map(providerRows.map((provider) => [
           String(provider.id),
           {
-            name: String(provider.name ?? 'Unknown provider'),
+            name: String(provider.name ?? lt('unknownProvider', language)),
             type: String(provider.provider_type) === 'manufacturer' ? 'manufacturer' as const : 'store' as const,
           },
         ]));
@@ -186,7 +187,7 @@ export default function AdminOrdersLayout({
           for (const item of rowsForOrder) {
             const providerId = String(item.provider_id);
             const provider = providerMap.get(providerId);
-            const providerName = provider?.name ?? String(item.provider_name_snapshot ?? 'Unknown provider');
+            const providerName = provider?.name ?? String(item.provider_name_snapshot ?? lt('unknownProvider', language));
             const providerType = provider?.type ?? 'store';
             const key = `${providerType}-${providerId}`;
             const quantity = Number(item.quantity ?? 0);
@@ -226,7 +227,7 @@ export default function AdminOrdersLayout({
           const groups = Array.from(providerGroups.values());
           return {
             id: String(row.id),
-            customerName: profile?.full_name ? String(profile.full_name) : (isArabic ? 'صيدلي' : 'Pharmacist'),
+            customerName: profile?.full_name ? String(profile.full_name) : t('pharmacistFallback', language),
             status: String(row.status) as OrderStatus,
             createdAt: String(row.created_at ?? ''),
             totalItems: groups.reduce((sum, group) => sum + group.quantity, 0),
@@ -248,7 +249,7 @@ export default function AdminOrdersLayout({
           hint: dbError?.hint,
         });
         if (active && requestId === requestIdRef.current) {
-          setError(isArabic ? 'تعذر تحميل الطلبات.' : 'Unable to load orders.');
+          setError(t('unableLoadOrdersFallback', language));
         }
       } finally {
         if (active && requestId === requestIdRef.current) {
@@ -361,7 +362,7 @@ export default function AdminOrdersLayout({
         onClear={clearFilters}
         onApply={() => setShowFilters(false)}
       >
-        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'الحالات' : 'Statuses'}</Text>
+        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{t('statuses', language)}</Text>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
           {(['pending', 'confirmed', 'rejected', 'completed', 'cancelled'] as OrderStatus[]).map((status) => (
             <TouchableOpacity key={status} style={[styles.filter, statusFilters.includes(status) && styles.filterActive]} onPress={() => toggleStatus(status)}>
@@ -369,10 +370,10 @@ export default function AdminOrdersLayout({
             </TouchableOpacity>
           ))}
         </View>
-        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'نطاق التاريخ' : 'Date range'}</Text>
+        <Text style={[styles.filterSectionLabel, { textAlign, writingDirection: textDirection }]}>{t('dateRange', language)}</Text>
         <View style={[styles.dateRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
-          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'من' : 'Start'}</Text><TextInput value={startDate} onChangeText={updateStartDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
-          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'إلى' : 'End'}</Text><TextInput value={endDate} onChangeText={updateEndDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
+          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{t('startDate', language)}</Text><TextInput value={startDate} onChangeText={updateStartDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
+          <View style={styles.dateField}><Text style={[styles.dateLabel, { textAlign, writingDirection: textDirection }]}>{t('endDate', language)}</Text><TextInput value={endDate} onChangeText={updateEndDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" style={[styles.dateInput, { textAlign, writingDirection: textDirection }]} /></View>
         </View>
         {dateError ? <Text style={[styles.dateError, { textAlign, writingDirection: textDirection }]}>{dateError}</Text> : null}
       </FilterPanel>
@@ -408,7 +409,7 @@ export default function AdminOrdersLayout({
                   <Text style={[styles.customer, { textAlign, writingDirection: textDirection }]}>{item.customerName}</Text>
                 </View>
                 <View style={styles.summaryField}>
-                  <Text style={[styles.fieldLabel, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'تاريخ الطلب' : 'Order date'}</Text>
+                  <Text style={[styles.fieldLabel, { textAlign, writingDirection: textDirection }]}>{t('orderDate', language)}</Text>
                   <Text style={[styles.meta, { textAlign, writingDirection: textDirection }]}>{formatDate(item.createdAt, language)}</Text>
                 </View>
               </View>
@@ -437,7 +438,7 @@ export default function AdminOrdersLayout({
 
               <TouchableOpacity style={styles.detailsButton} onPress={() => onOrderSelected(item.id)} activeOpacity={0.8}>
                 <Ionicons name="eye-outline" size={18} color="#208AEF" />
-                <Text style={styles.detailsButtonText}>{isArabic ? 'عرض تفاصيل الطلب' : 'View order details'}</Text>
+                <Text style={styles.detailsButtonText}>{lt('viewOrderDetails', language)}</Text>
               </TouchableOpacity>
             </View>
           )}

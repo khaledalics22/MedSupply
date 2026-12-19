@@ -13,6 +13,7 @@ import { useAppState } from '../../state/app_state';
 import SearchablePaginatedDropdown from '../../components/searchable_paginated_dropdown';
 import { iocContainer } from '../../models/ioc_container';
 import type { BulkOfferImportResult } from '../../models/data_types';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 type ProviderOption = { id: string; name: string; providerType: 'store' | 'manufacturer'; status: 'active' | 'inactive' };
@@ -119,7 +120,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
       (offers ?? []).forEach((row) => existingOfferIds.add(String(row.product_id)));
     }
 
-    return validateOfferExcelMatches(rows, catalog, existingOfferIds, provider.status === 'active', nextSelections, nextOperation);
+    return validateOfferExcelMatches(rows, catalog, existingOfferIds, provider.status === 'active', nextSelections, nextOperation, language);
   };
 
   const handleProviderSelect = async (provider: ProviderOption) => {
@@ -133,7 +134,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
     try {
       setPreviewRows(await matchRows(provider, parsedRows, {}));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر مطابقة صفوف الملف.' : 'Unable to match file rows.'));
+      setError(caught instanceof Error ? caught.message : lt('excelUnableMatchRows', language));
     } finally {
       setLoading(false);
     }
@@ -159,15 +160,15 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
         URL.revokeObjectURL(url);
       } else {
         const directory = ExpoFileSystem.documentDirectory ?? ExpoFileSystem.cacheDirectory;
-        if (!directory) throw new Error(isArabic ? 'تعذر الوصول إلى مجلد التخزين.' : 'Unable to access a storage directory.');
+        if (!directory) throw new Error(lt('excelStorageUnavailable', language));
         const uri = `${directory}medsupply_offer_template.xlsx`;
         await ExpoFileSystem.writeAsStringAsync(uri, base64, { encoding: ExpoFileSystem.EncodingType.Base64 });
-        setMessage(isArabic ? 'تم حفظ قالب Excel في مجلد التطبيق.' : 'Excel template saved in the app document directory.');
+        setMessage(lt('excelTemplateDownloaded', language));
         return;
       }
       setMessage(isArabic ? 'تم تنزيل قالب Excel.' : 'Excel template downloaded.');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر تنزيل قالب Excel.' : 'Unable to download the Excel template.'));
+      setError(caught instanceof Error ? caught.message : lt('excelUnableDownloadTemplate', language));
     }
   };
 
@@ -197,10 +198,10 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
       if (Platform.OS === 'web') {
         const response = await fetch(asset.uri);
         const buffer = await response.arrayBuffer();
-        parsed = parseOfferExcel(buffer, 'array');
+        parsed = parseOfferExcel(buffer, 'array', language);
       } else {
         const base64 = await ExpoFileSystem.readAsStringAsync(asset.uri, { encoding: ExpoFileSystem.EncodingType.Base64 });
-        parsed = parseOfferExcel(base64, 'base64');
+        parsed = parseOfferExcel(base64, 'base64', language);
       }
 
       setFileName(asset.name);
@@ -216,7 +217,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
       setParsedRows([]);
       setParseErrors([]);
       setFileName('');
-      setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر قراءة ملف Excel.' : 'Unable to read the Excel file.'));
+      setError(caught instanceof Error ? caught.message : lt('excelUnableReadFile', language));
     } finally {
       setLoading(false);
     }
@@ -243,7 +244,7 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
     setLoading(true);
     void matchRows(selectedProvider, parsedRows, nextSelections, operation)
       .then(setPreviewRows)
-      .catch((caught) => setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر تحديث المعاينة.' : 'Unable to update the preview.')))
+      .catch((caught) => setError(caught instanceof Error ? caught.message : lt('excelUnableUpdatePreview', language)))
       .finally(() => setLoading(false));
   };
 
@@ -266,14 +267,14 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
 
     const validRows = previewRows.filter((row) => row.valid && row.resolution !== 'skip' && Boolean(row.productId));
     if (!validRows.length) {
-      setError(isArabic ? 'لا توجد صفوف صالحة ومعتمدة للاستيراد.' : 'No validated, resolved, non-skipped rows are ready to submit.');
+      setError(t('bulkImportNoValidatedRows', language));
       return;
     }
 
     const productIds = new Set<string>();
     const offers = validRows.map((row) => {
       const productId = row.productId as string;
-      if (productIds.has(productId)) throw new Error(isArabic ? 'يتعذر إرسال منتج مكرر.' : 'Duplicate products cannot be submitted.');
+      if (productIds.has(productId)) throw new Error(lt('excelDuplicateProductSubmit', language));
       productIds.add(productId);
       return {
         productId,
@@ -293,13 +294,9 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
         ? await database.bulkReplaceProviderOffers(selectedProvider.id, offers)
         : await database.bulkUpsertProviderOffers(selectedProvider.id, offers);
       setSubmissionResult(result);
-      setMessage(isArabic
-        ? `تم الاستيراد بنجاح للمورّد ${selectedProvider.name}.`
-        : `Import completed successfully for ${selectedProvider.name}.`);
+      setMessage(lt('excelImportSuccessProvider', language, { provider: selectedProvider.name }));
     } catch (caught) {
-      setError(caught instanceof Error
-        ? caught.message
-        : (isArabic ? 'تعذر تنفيذ الاستيراد بالجملة.' : 'Unable to execute the bulk import.'));
+      setError(caught instanceof Error ? caught.message : t('bulkImportFailure', language));
     } finally {
       setSubmitting(false);
     }
@@ -309,13 +306,11 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
     if (submitting) return;
     if (operation === 'create') {
       Alert.alert(
-        isArabic ? 'تأكيد استبدال العروض' : 'Confirm replacement',
-        isArabic
-          ? `سيؤدي الإنشاء إلى استبدال عروض المورّد المحدد ${selectedProvider?.name ?? ''}. هل تريد المتابعة؟`
-          : `Create will replace existing offers for ${selectedProvider?.name ?? 'the selected provider'}. Continue?`,
+        t('bulkImportReplaceConfirmTitle', language),
+        lt('excelReplaceConfirmMessage', language, { provider: selectedProvider?.name ?? lt('excelSelectedProviderFallback', language) }),
         [
-          { text: isArabic ? 'إلغاء' : 'Cancel', style: 'cancel' },
-          { text: isArabic ? 'استبدال العروض' : 'Replace offers', style: 'destructive', onPress: () => { void executeBulkImport(); } },
+          { text: t('cancel', language), style: 'cancel' },
+          { text: t('bulkImportReplaceConfirmAction', language), style: 'destructive', onPress: () => { void executeBulkImport(); } },
         ],
       );
       return;
@@ -354,15 +349,15 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'المورّد *' : 'Provider *'}</Text>
+        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{t('providerRequired', language)}</Text>
         <SearchablePaginatedDropdown<ProviderOption>
-          label={isArabic ? 'المورّد' : 'Provider'}
-          placeholder={isArabic ? 'اختر مورداً' : 'Select a provider'}
-          searchPlaceholder={isArabic ? 'البحث باسم المورّد' : 'Search provider by name'}
-          emptyText={isArabic ? 'لا يوجد مورّدون مطابقة.' : 'No matching providers.'}
-          errorText={isArabic ? 'تعذر تحميل المورّدين.' : 'Unable to load providers.'}
+          label={t('providerLabel', language)}
+          placeholder={t('selectProvider', language)}
+          searchPlaceholder={t('searchProviderByName', language)}
+          emptyText={t('noMatchingProviders', language)}
+          errorText={t('unableLoadProviders', language)}
           retryText={t('retry', language)}
-          loadingText={isArabic ? 'جارٍ التحميل...' : 'Loading...'}
+          loadingText={t('loadingEllipsis', language)}
           selected={selectedProvider}
           getOptionTitle={(provider) => provider.name}
           getOptionDetails={(provider) => `${provider.providerType === 'store' ? t('store', language) : t('manufacturer', language)} • ${t(provider.status, language)}`}
@@ -408,12 +403,12 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
                 { value: summary.total, label: t('excelTotal', language) },
                 { value: summary.valid, label: t('excelValid', language) },
                 { value: summary.invalid, label: t('excelInvalid', language) },
-                { value: summary.newOffers, label: isArabic ? 'عروض جديدة' : 'New offers' },
-                { value: summary.existingOffers, label: isArabic ? 'عروض موجودة' : 'Existing offers' },
-                { value: summary.unmatched, label: isArabic ? 'غير مطابق' : 'Unmatched' },
-                { value: summary.ambiguous, label: isArabic ? 'مطابقات متعددة' : 'Ambiguous' },
-                { value: summary.duplicates, label: isArabic ? 'تكرارات' : 'Duplicates' },
-                { value: summary.skipped, label: isArabic ? 'تم التخطي' : 'Skipped' },
+                { value: summary.newOffers, label: lt('excelNewOffersSummary', language) },
+                { value: summary.existingOffers, label: lt('excelExistingOffersSummary', language) },
+                { value: summary.unmatched, label: lt('excelUnmatchedSummary', language) },
+                { value: summary.ambiguous, label: lt('excelAmbiguousSummary', language) },
+                { value: summary.duplicates, label: lt('excelDuplicatesSummary', language) },
+                { value: summary.skipped, label: t('reorderSkippedSummary', language) },
               ].map((item) => (
                 <View key={item.label} style={styles.summaryCard}>
                   <Text style={styles.summaryValue}>{item.value}</Text>
@@ -427,23 +422,23 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
                 <View style={[styles.rowHeader, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
                   <Text style={styles.rowNumber}>{t('excelRow', language)} {row.rowNumber}</Text>
                   <Text style={[styles.status, row.valid ? styles.validStatus : styles.invalidStatus]}>
-                    {row.valid ? t('excelValid', language) : (row.matchStatus === 'skipped' ? (isArabic ? 'تم التخطي' : 'Skipped') : t('excelInvalid', language))}
+                    {row.valid ? t('excelValid', language) : (row.matchStatus === 'skipped' ? t('reorderSkippedSummary', language) : t('excelInvalid', language))}
                   </Text>
                 </View>
-                <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'اسم المنتج في الملف' : 'Product Name in file'}</Text>
+                <Text style={[styles.fieldLabel, { textAlign }]}>{lt('excelProductNameInFile', language)}</Text>
                 <Text style={[styles.fieldValue, { textAlign }]}>{row.productName || '—'}</Text>
                 <Text style={[styles.fieldLabel, { textAlign }]}>{t('strength', language)}</Text>
                 <Text style={[styles.fieldValue, { textAlign }]}>{row.strength || '—'}</Text>
                 {row.resolvedProductName ? (
                   <>
-                    <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'المنتج المطابق في الكتالوج' : 'Matched catalog product'}</Text>
+                    <Text style={[styles.fieldLabel, { textAlign }]}>{lt('excelMatchedCatalogProduct', language)}</Text>
                     <Text style={[styles.matchText, { textAlign }]}>{row.resolvedProductName}{row.resolvedStrength ? ` • ${row.resolvedStrength}` : ''}</Text>
                   </>
                 ) : null}
 
                 {row.candidates.length && row.matchStatus === 'ambiguous' ? (
                   <View style={styles.candidateSection}>
-                    <Text style={[styles.fieldLabel, { textAlign }]}>{isArabic ? 'اختر المنتج المطابق يدوياً' : 'Select the matching catalog product manually'}</Text>
+                    <Text style={[styles.fieldLabel, { textAlign }]}>{lt('excelSelectManualCandidate', language)}</Text>
                     {row.candidates.map((candidate) => {
                       const selected = selections[row.rowNumber]?.candidateId === candidate.id;
                       return (
@@ -506,31 +501,27 @@ export default function AdminOfferExcelImportLayout({ onBack, onSuccess, initial
             )}
             <Text style={styles.actionText}>
               {submitting
-                ? (isArabic ? 'جارٍ الاستيراد...' : 'Importing...')
+                ? t('bulkImportExecuting', language)
                 : (operation === 'create'
-                  ? (isArabic ? 'تأكيد واستبدال العروض' : 'Confirm and replace offers')
-                  : (isArabic ? 'تنفيذ استيراد الإضافة' : 'Execute Add import'))}
+                  ? t('bulkImportCreateSubmit', language)
+                  : t('bulkImportAddSubmit', language))}
             </Text>
           </TouchableOpacity>
         ) : null}
 
         {submissionResult ? (
           <View style={styles.successCard}>
-            <Text style={[styles.successTitle, { textAlign }]}>{isArabic ? 'تم الاستيراد بنجاح' : 'Import completed successfully'}</Text>
+            <Text style={[styles.successTitle, { textAlign }]}>{t('bulkImportSuccessTitle', language)}</Text>
             <Text style={[styles.successDetail, { textAlign }]}> 
-              {isArabic
-                ? `المورّد: ${selectedProvider?.name ?? ''} • تمت الإضافة: ${submissionResult.inserted} • تم التحديث: ${submissionResult.updated}`
-                : `Provider: ${selectedProvider?.name ?? ''} • Inserted: ${submissionResult.inserted} • Updated: ${submissionResult.updated}`}
+              {lt('excelImportResultSummary', language, { provider: selectedProvider?.name ?? lt('excelSelectedProviderFallback', language), inserted: submissionResult.inserted, updated: submissionResult.updated })}
             </Text>
             {operation === 'create' ? (
               <Text style={[styles.successDetail, { textAlign }]}> 
-                {isArabic
-                  ? `تم الحذف: ${submissionResult.deleted} • تم الاحتفاظ به كغير متاح: ${submissionResult.retained}`
-                  : `Deleted: ${submissionResult.deleted} • Retained unavailable: ${submissionResult.retained}`}
+                {lt('excelImportCreateSummary', language, { deleted: submissionResult.deleted, retained: submissionResult.retained })}
               </Text>
             ) : null}
             <TouchableOpacity style={styles.secondaryActionButton} onPress={onSuccess}>
-              <Text style={styles.secondaryText}>{isArabic ? 'عرض العروض المحدثة' : 'View updated offers'}</Text>
+              <Text style={styles.secondaryText}>{t('bulkImportViewUpdatedOffers', language)}</Text>
             </TouchableOpacity>
           </View>
         ) : null}

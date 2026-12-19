@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import ProductImage from '../../components/product_image';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 type CatalogProduct = {
@@ -65,7 +66,7 @@ export default function AdminProductDetailLayout({ productId, onBack }: { produc
           imageUrl: String(row.image_url ?? ''),
         } : null);
       } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر تحميل بيانات المنتج.' : 'Unable to load product details.'));
+        if (active) setError(caught instanceof Error ? caught.message : lt('unableLoadProductDetails', language));
       } finally {
         if (active) setLoading(false);
       }
@@ -78,21 +79,21 @@ export default function AdminProductDetailLayout({ productId, onBack }: { produc
     <View style={[styles.container, { direction: textDirection }]}> 
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'تفاصيل المنتج' : 'Product Details'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{t('productDetailsTitle', language)}</Text>
         <View style={styles.headerSpace} />
       </View>
       {loading ? <View style={styles.contentLoading}><ActivityIndicator size="small" color="#208AEF" /></View> : error ? (
         <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{error}</Text></View>
       ) : !product ? (
-        <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'المنتج غير موجود.' : 'Product not found.'}</Text></View>
+        <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{lt('catalogProductNotFound', language)}</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <ProductImage uri={product.imageUrl} style={styles.image} />
           <View style={styles.card}>
-            <CatalogField isArabic={isArabic} label={isArabic ? 'الاسم بالإنجليزية' : 'English name'} value={product.name} />
-            <CatalogField isArabic={isArabic} label={isArabic ? 'الاسم بالعربية' : 'Arabic name'} value={product.arabicName || '—'} />
+            <CatalogField isArabic={isArabic} label={t('englishProductName', language)} value={product.name} />
+            <CatalogField isArabic={isArabic} label={t('arabicProductName', language)} value={product.arabicName || '—'} />
             <CatalogField isArabic={isArabic} label={t('strength', language)} value={product.strength || '—'} />
-            <CatalogField isArabic={isArabic} label={isArabic ? 'الاستخدامات' : 'Uses'} value={product.uses || '—'} />
+            <CatalogField isArabic={isArabic} label={t('usesLabel', language)} value={product.uses || '—'} />
             <CatalogField isArabic={isArabic} label={t('categoryLabel', language)} value={product.category || '—'} />
             <CatalogField isArabic={isArabic} label={t('dosage', language)} value={product.dosage || '—'} />
             <CatalogField isArabic={isArabic} label={t('packageSize', language)} value={product.packageSize || '—'} />

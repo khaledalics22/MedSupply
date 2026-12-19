@@ -6,6 +6,7 @@ import FilterPanel from '../../components/filter_panel';
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 export type UnifiedProvider = {
@@ -73,7 +74,7 @@ export default function ProviderManagementLayout({ onBack, onAdd, onEdit, onSele
     return () => { active = false; };
   }, [query, providerType, status, refreshVersion]);
 
-  const title = isArabic ? 'إدارة المورّدين' : 'Provider Management';
+  const title = lt('providerManagementTitle', language);
 
   return (
     <View style={[styles.container, { direction: textDirection }]}> 
@@ -85,27 +86,27 @@ export default function ProviderManagementLayout({ onBack, onAdd, onEdit, onSele
       <View style={[styles.searchRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <View style={[styles.searchContainer, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
           <Ionicons name="search" size={20} color="#718096" />
-          <TextInput value={query} onChangeText={setQuery} placeholder={isArabic ? 'البحث باسم المورّد' : 'Search provider by name'} placeholderTextColor="#94A3B8" style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t('searchProviderByName', language)} placeholderTextColor="#94A3B8" style={[styles.searchInput, { textAlign, writingDirection: textDirection }]} />
         </View>
         <TouchableOpacity style={styles.filterButton} onPress={() => setShowFilters((value) => !value)} accessibilityLabel={t('filter', language)}><Ionicons name="options" size={18} color="#208AEF" /></TouchableOpacity>
       </View>
       <FilterPanel visible={showFilters} onDismiss={() => setShowFilters(false)} title={t('filters', language)} clearLabel={t('clear', language)} applyLabel={t('apply', language)} onClear={() => { setProviderType('all'); setStatus('active'); }} onApply={() => setShowFilters(false)}>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-          {(['all', 'store', 'manufacturer'] as const).map((type) => <TouchableOpacity key={type} style={[styles.filter, providerType === type && styles.filterActive]} onPress={() => setProviderType(type)}><Text style={[styles.filterText, providerType === type && styles.filterTextActive]}>{type === 'all' ? (isArabic ? 'الكل' : 'All') : type === 'store' ? t('store', language) : t('manufacturer', language)}</Text></TouchableOpacity>)}
+          {(['all', 'store', 'manufacturer'] as const).map((type) => <TouchableOpacity key={type} style={[styles.filter, providerType === type && styles.filterActive]} onPress={() => setProviderType(type)}><Text style={[styles.filterText, providerType === type && styles.filterTextActive]}>{type === 'all' ? t('allProviders', language) : type === 'store' ? t('store', language) : t('manufacturer', language)}</Text></TouchableOpacity>)}
         </View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
           {(['active', 'inactive'] as const).map((option) => <TouchableOpacity key={option} style={[styles.filter, status === option && styles.filterActive]} onPress={() => setStatus(option)}><Text style={[styles.filterText, status === option && styles.filterTextActive]}>{t(option, language)}</Text></TouchableOpacity>)}
         </View>
       </FilterPanel>
 
-      {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingEllipsis', language)}</Text> : error ? <View style={styles.emptyState}><Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'تعذر تحميل المورّدين.' : 'Unable to load providers.'}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity></View> : (
+      {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingEllipsis', language)}</Text> : error ? <View style={styles.emptyState}><Text style={[styles.emptyText, { textAlign }]}>{t('unableLoadProviders', language)}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity></View> : (
         <FlatList
           data={providers}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           refreshing={loading}
           onRefresh={() => setRefreshVersion((value) => value + 1)}
-          ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="business-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign }]}>{isArabic ? 'لا يوجد مورّدون.' : 'No providers found.'}</Text></View>}
+          ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="business-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign }]}>{lt('noProvidersFound', language)}</Text></View>}
           renderItem={({ item }) => (
             <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onSelected(item.id)} activeOpacity={0.8}>
               <View style={styles.icon}><Ionicons name={item.providerType === 'store' ? 'storefront-outline' : 'business-outline'} size={22} color="#208AEF" /></View>

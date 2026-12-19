@@ -12,6 +12,7 @@ import { iocContainer } from '../../models/ioc_container';
 import { uploadSelectedImageAsync } from '../../models/image_storage';
 import type { DeliveryCoverage } from '../../models/data_types';
 import styles from './styles';
+import { lt } from '../../utils/localization';
 
 export default function ProviderFormLayout({ providerId, onBack, onSaved }: { providerId?: string; onBack: () => void; onSaved: (message: string) => void }) {
   const { language } = useAppState();
@@ -56,7 +57,7 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
         if (!active) return;
         setDeliveryCoverage(coverage);
       } catch {
-        if (active) setError(isArabic ? 'تعذر تحميل المورّد.' : 'Unable to load provider.');
+        if (active) setError(lt('unableLoadProvider', language));
       } finally {
         if (active) { setCoverageLoading(false); setLoading(false); }
       }
@@ -66,14 +67,14 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
   }, [providerId, isArabic]);
 
   const validate = () => {
-    if (!name.trim() || !phone.trim()) return isArabic ? 'يرجى إدخال الاسم ورقم الهاتف.' : 'Name and phone are required.';
+    if (!name.trim() || !phone.trim()) return lt('providerNamePhoneRequired', language);
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 15) return t('invalidPhone', language);
-    if (email.trim() && (!email.includes('@') || email.trim().length < 3)) return isArabic ? 'البريد الإلكتروني غير صالح.' : 'Email is invalid.';
+    if (email.trim() && (!email.includes('@') || email.trim().length < 3)) return lt('providerEmailInvalid', language);
     const minimum = Number(minimumOrderValue);
     if (!Number.isFinite(minimum) || minimum < 0) return t('minimumOrderValidNumber', language);
-    if (providerType === 'store' && rating.trim()) { const value = Number(rating); if (!Number.isFinite(value) || value < 0 || value > 5) return isArabic ? 'التقييم يجب أن يكون بين 0 و 5.' : 'Rating must be from 0 to 5.'; }
-    if (coverageLoading) return isArabic ? 'جارٍ تحميل نطاقات التوصيل.' : 'Delivery coverage is still loading.';
+    if (providerType === 'store' && rating.trim()) { const value = Number(rating); if (!Number.isFinite(value) || value < 0 || value > 5) return lt('providerRatingRange', language); }
+    if (coverageLoading) return lt('deliveryCoverageStillLoading', language);
     if (deliveryCoverage.length === 0) return t('deliveryCoverageRequired', language);
     return '';
   };
@@ -107,7 +108,7 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
           p_areas: coveragePayload,
         });
         if (coverageError) throw coverageError;
-        onSaved(isArabic ? 'تم تحديث المورّد بنجاح.' : 'Provider updated successfully.');
+        onSaved(lt('providerUpdatedSuccess', language));
       } else {
         const input = {
           provider_type: providerType, name: name.trim(), phone: phone.trim(), email: email.trim() || null,
@@ -130,10 +131,10 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
           p_areas: coveragePayload,
         });
         if (coverageError) throw coverageError;
-        onSaved(isArabic ? 'تمت إضافة المورّد بنجاح.' : 'Provider added successfully.');
+        onSaved(lt('providerAddedSuccess', language));
       }
     } catch {
-      setError(isArabic ? 'تعذر حفظ المورّد.' : 'Unable to save provider.');
+      setError(lt('unableSaveProvider', language));
     } finally {
       setSaving(false); setConfirmSave(false);
     }
@@ -145,25 +146,25 @@ export default function ProviderFormLayout({ providerId, onBack, onSaved }: { pr
     <KeyboardAvoidingView style={[styles.container, { direction: textDirection }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{providerId ? (isArabic ? 'تعديل المورّد' : 'Edit Provider') : (isArabic ? 'إضافة مورّد' : 'Add Provider')}</Text>
+        <Text style={[styles.title, { textAlign }]}> {providerId ? lt('editProvider', language) : lt('addProvider', language)}</Text>
         <View style={styles.headerSpace} />
       </View>
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         {error ? <Text style={[styles.error, { textAlign, writingDirection: textDirection }]}>{error}</Text> : null}
-        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'نوع المورّد' : 'Provider Type'}</Text>
+        <Text style={[styles.label, { textAlign, writingDirection: textDirection }]}>{lt('providerTypeLabel', language)}</Text>
         <View style={[styles.typeRow, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['store', 'manufacturer'] as const).map((type) => <TouchableOpacity key={type} disabled={Boolean(providerId)} style={[styles.typeOption, providerType === type && styles.typeOptionActive]} onPress={() => setProviderType(type)}><Ionicons name={type === 'store' ? 'storefront-outline' : 'business-outline'} size={18} color={providerType === type ? '#208AEF' : '#94A3B8'} /><Text style={[styles.typeText, providerType === type && styles.typeTextActive]}>{type === 'store' ? t('store', language) : t('manufacturer', language)}</Text></TouchableOpacity>)}</View>
-        <Field isArabic={isArabic} label={isArabic ? 'اسم المورّد *' : 'Provider Name *'} value={name} onChangeText={setName} />
+        <Field isArabic={isArabic} label={lt('providerNameRequired', language)} value={name} onChangeText={setName} />
         <Field isArabic={isArabic} label={t('phoneNumberRequired', language)} value={phone} onChangeText={setPhone} phone />
-        <Field isArabic={isArabic} label={isArabic ? 'البريد الإلكتروني' : 'Email'} value={email} onChangeText={setEmail} />
+        <Field isArabic={isArabic} label={t('emailLabel', language)} value={email} onChangeText={setEmail} />
         <Field isArabic={isArabic} label={t('contactPersonRequired', language)} value={contactPerson} onChangeText={setContactPerson} />
-        <Field isArabic={isArabic} label={isArabic ? 'الوصف' : 'Description'} value={description} onChangeText={setDescription} multiline />
+        <Field isArabic={isArabic} label={t('descriptionLabel', language)} value={description} onChangeText={setDescription} multiline />
         <LocalImagePicker language={language} label={t('logoImageUrl', language)} value={imageUrl} onChange={setImageUrl} />
         <Field isArabic={isArabic} label={t('minimumOrderValueEGPRequired', language)} value={minimumOrderValue} onChangeText={setMinimumOrderValue} numeric />
-        {providerType === 'store' ? <Field isArabic={isArabic} label={isArabic ? 'التقييم' : 'Rating'} value={rating} onChangeText={setRating} numeric /> : <Field isArabic={isArabic} label={isArabic ? 'الشهادة' : 'Certification'} value={certification} onChangeText={setCertification} />}
+        {providerType === 'store' ? <Field isArabic={isArabic} label={t('ratingLabel', language)} value={rating} onChangeText={setRating} numeric /> : <Field isArabic={isArabic} label={t('certification', language)} value={certification} onChangeText={setCertification} />}
         <DeliveryCoverageSection language={language} value={deliveryCoverage} onChange={(coverage) => { setDeliveryCoverage(coverage); setError(''); }} />
-        <TouchableOpacity style={styles.saveButton} disabled={saving} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }}><Text style={styles.saveText}>{saving ? t('saving', language) : providerId ? t('saveChanges', language) : (isArabic ? 'إضافة المورّد' : 'Add Provider')}</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.saveButton} disabled={saving} onPress={() => { const validation = validate(); if (validation) setError(validation); else setConfirmSave(true); }}><Text style={styles.saveText}>{saving ? t('saving', language) : providerId ? t('saveChanges', language) : lt('addProvider', language)}</Text></TouchableOpacity>
       </ScrollView>
-      <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{providerId ? (isArabic ? 'حفظ تغييرات المورّد؟' : 'Save provider changes?') : (isArabic ? 'إضافة المورّد؟' : 'Add provider?')}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save} disabled={saving}><Text style={styles.confirmText}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
+      <Modal visible={confirmSave} transparent animationType="fade" onRequestClose={() => setConfirmSave(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{providerId ? lt('saveProviderChangesQuestion', language) : lt('addProviderQuestion', language)}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmSave(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={save} disabled={saving}><Text style={styles.confirmText}>{t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
     </KeyboardAvoidingView>
   );
 }

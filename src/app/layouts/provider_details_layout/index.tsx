@@ -6,6 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import ProductImage from '../../components/product_image';
+import { lt } from '../../utils/localization';
 import styles from './styles';
 
 type Offer = {
@@ -58,7 +59,7 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
           };
         }));
       } catch {
-        if (active) setError(isArabic ? 'تعذر تحميل بيانات المورّد.' : 'Unable to load provider details.');
+        if (active) setError(lt('unableLoadProviderDetails', language));
       } finally {
         if (active) setLoading(false);
       }
@@ -86,7 +87,7 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
       setConfirmStatus(false);
       setRefreshVersion((value) => value + 1);
     } catch {
-      setError(isArabic ? 'تعذر تحديث حالة المورّد.' : 'Unable to update provider status.');
+      setError(lt('unableUpdateProviderStatus', language));
       setConfirmStatus(false);
     } finally {
       setStatusBusy(false);
@@ -97,13 +98,13 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
     <View style={[styles.container, { direction: textDirection }]}>
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'تفاصيل المورّد' : 'Provider Details'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{lt('providerDetailsTitle', language)}</Text>
         <View style={{ width: 40 }} />
       </View>
       <View style={{ alignItems: 'center', paddingTop: 24 }}><ActivityIndicator size="small" color="#208AEF" /></View>
     </View>
   );
-  if (!provider) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign }]}>{isArabic ? 'المورّد غير موجود' : 'Provider not found'}</Text></View></View>;
+  if (!provider) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign }]}>{lt('providerNotFound', language)}</Text></View></View>;
 
   const providerType = String(provider.provider_type);
   const status = String(provider.status);
@@ -112,7 +113,7 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
     <View style={[styles.container, { direction: textDirection }]}> 
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'تفاصيل المورّد' : 'Provider Details'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{lt('providerDetailsTitle', language)}</Text>
         <TouchableOpacity style={styles.editButton} onPress={() => onEdit(providerId)}><Ionicons name="create-outline" size={20} color="#FFFFFF" /></TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
@@ -121,26 +122,26 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
           <View style={styles.icon}><Ionicons name={providerType === 'store' ? 'storefront-outline' : 'business-outline'} size={30} color="#208AEF" /></View>
           <Text style={[styles.name, { textAlign, writingDirection: textDirection }]}>{String(provider.name ?? '')}</Text>
           <View style={[styles.status, status === 'active' ? styles.statusActive : styles.statusInactive]}><Text style={[styles.statusText, status === 'active' ? styles.statusTextActive : styles.statusTextInactive]}>{t(status as 'active' | 'inactive', language)}</Text></View>
-          <InfoRow isArabic={isArabic} icon="git-network-outline" label={isArabic ? 'نوع المورّد' : 'Provider Type'} value={providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
-          <InfoRow isArabic={isArabic} icon="person-outline" label={t('contactPerson', language)} value={provider.contact_person == null ? (isArabic ? 'غير متوفر' : 'Unavailable') : String(provider.contact_person)} />
+          <InfoRow isArabic={isArabic} icon="git-network-outline" label={lt('providerTypeLabel', language)} value={providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
+          <InfoRow isArabic={isArabic} icon="person-outline" label={t('contactPerson', language)} value={provider.contact_person == null ? t('unavailable', language) : String(provider.contact_person)} />
           <InfoRow isArabic={isArabic} icon="call-outline" label={t('phone', language)} value={String(provider.phone ?? '')} />
-          <InfoRow isArabic={isArabic} icon="mail-outline" label={isArabic ? 'البريد الإلكتروني' : 'Email'} value={provider.email == null ? (isArabic ? 'غير متوفر' : 'Unavailable') : String(provider.email)} />
-          <InfoRow isArabic={isArabic} icon="information-circle-outline" label={isArabic ? 'الوصف' : 'Description'} value={provider.description == null ? (isArabic ? 'غير متوفر' : 'Unavailable') : String(provider.description)} />
-          {providerType === 'manufacturer' && provider.certification ? <InfoRow isArabic={isArabic} icon="ribbon-outline" label={isArabic ? 'الشهادة' : 'Certification'} value={String(provider.certification)} /> : null}
-          {providerType === 'store' && provider.rating != null ? <InfoRow isArabic={isArabic} icon="star-outline" label={isArabic ? 'التقييم' : 'Rating'} value={String(provider.rating)} /> : null}
-          <InfoRow isArabic={isArabic} icon="cash-outline" label={isArabic ? 'الحد الأدنى للطلب' : 'Minimum Order'} value={`${Number(provider.minimum_order_value ?? 0).toFixed(2)} ${t('currencyEGP', language)}`} />
+          <InfoRow isArabic={isArabic} icon="mail-outline" label={t('emailLabel', language)} value={provider.email == null ? t('unavailable', language) : String(provider.email)} />
+          <InfoRow isArabic={isArabic} icon="information-circle-outline" label={t('descriptionLabel', language)} value={provider.description == null ? t('unavailable', language) : String(provider.description)} />
+          {providerType === 'manufacturer' && provider.certification ? <InfoRow isArabic={isArabic} icon="ribbon-outline" label={t('certification', language)} value={String(provider.certification)} /> : null}
+          {providerType === 'store' && provider.rating != null ? <InfoRow isArabic={isArabic} icon="star-outline" label={t('ratingLabel', language)} value={String(provider.rating)} /> : null}
+          <InfoRow isArabic={isArabic} icon="cash-outline" label={t('minimumOrderValue', language)} value={`${Number(provider.minimum_order_value ?? 0).toFixed(2)} ${t('currencyEGP', language)}`} />
         </View>
         <View style={[styles.actions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-          <TouchableOpacity style={styles.editAction} onPress={() => onEdit(providerId)}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{isArabic ? 'تعديل المورّد' : 'Edit Provider'}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.editAction} onPress={() => onEdit(providerId)}><Ionicons name="create-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{lt('editProvider', language)}</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.statusAction, status === 'active' ? styles.deactivateAction : styles.activateAction]} onPress={() => setConfirmStatus(true)}><Ionicons name={status === 'active' ? 'pause-circle-outline' : 'checkmark-circle-outline'} size={18} color={status === 'active' ? '#B45309' : '#16794A'} /><Text style={[styles.statusActionText, status === 'active' ? styles.deactivateText : styles.activateText]}>{status === 'active' ? t('deactivate', language) : t('activate', language)}</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.editAction} onPress={() => onAddOffer(providerId)}><Ionicons name="add-circle-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{isArabic ? 'إضافة عرض' : 'Add Offer'}</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.editAction} onPress={() => onImportOffers(providerId)}><Ionicons name="document-text-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{isArabic ? 'استيراد من Excel' : 'Import from Excel'}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.editAction} onPress={() => onAddOffer(providerId)}><Ionicons name="add-circle-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{t('addOffer', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.editAction} onPress={() => onImportOffers(providerId)}><Ionicons name="document-text-outline" size={18} color="#208AEF" /><Text style={styles.editActionText}>{t('importFromExcel', language)}</Text></TouchableOpacity>
         </View>
 
-        <View style={styles.section}><Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'المنتجات المرتبطه' : 'Associated Products'}</Text>{associatedProducts.length === 0 ? <Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'لا توجد منتجات مرتبطة.' : 'No associated products.'}</Text> : associatedProducts.map((offer) => <View key={offer.productId} style={styles.productRow}><Ionicons name="cube-outline" size={20} color="#208AEF" /><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{offer.productName}</Text></View>)}</View>
-        <View style={styles.section}><Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'العروض المرتبطه' : 'Associated Offers'}</Text>{offers.length === 0 ? <Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'لا توجد عروض مرتبطة.' : 'No associated offers.'}</Text> : offers.map((offer) => <TouchableOpacity key={offer.productId} style={styles.offerCard} onPress={() => onOfferSelected(providerId, offer.productId)}><ProductImage uri={offer.imageUrl} style={{ width: 64, height: 64, borderRadius: 12 }} /><Text style={[styles.productName, { textAlign }]}>{offer.productName}</Text><Text style={[styles.offerMeta, { textAlign }]}>{t('stockLabel', language)}: {offer.stockQuantity} • {t(offer.isAvailable ? 'active' : 'inactive', language)}</Text><View style={[styles.prices, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><Text style={styles.consumer}>{offer.consumerPrice.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.pharmacist}>{offer.pharmacistPrice.toFixed(2)} {t('currencyEGP', language)}</Text><Text style={styles.discount}>-{offer.discountPercentage}%</Text></View></TouchableOpacity>)}</View>
+        <View style={styles.section}><Text style={[styles.sectionTitle, { textAlign }]}> {lt('associatedProducts', language)}</Text>{associatedProducts.length === 0 ? <Text style={[styles.emptyText, { textAlign }]}>{lt('noAssociatedProducts', language)}</Text> : associatedProducts.map((offer) => <View key={offer.productId} style={styles.productRow}><Ionicons name="cube-outline" size={20} color="#208AEF" /><Text style={[styles.productName, { textAlign, writingDirection: textDirection }]}>{offer.productName}</Text></View>)}</View>
+        <View style={styles.section}><Text style={[styles.sectionTitle, { textAlign }]}>{lt('associatedOffers', language)}</Text>{offers.length === 0 ? <Text style={[styles.emptyText, { textAlign }]}>{lt('noAssociatedOffers', language)}</Text> : offers.map((offer) => <TouchableOpacity key={offer.productId} style={styles.offerCard} onPress={() => onOfferSelected(providerId, offer.productId)}><Text style={[styles.offerName, { textAlign, writingDirection: textDirection }]}>{offer.productName}</Text><Text style={[styles.offerMeta, { textAlign, writingDirection: textDirection }]}>{t('stockLabel', language)}: {offer.stockQuantity == null ? t('unlimitedStock', language) : offer.stockQuantity} • {t(offer.isAvailable ? 'active' : 'inactive', language)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
-      <Modal visible={confirmStatus} transparent animationType="fade" onRequestClose={() => setConfirmStatus(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{status === 'active' ? (isArabic ? 'تعطيل المورّد؟' : 'Deactivate provider?') : (isArabic ? 'تفعيل المورّد؟' : 'Activate provider?')}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmStatus(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={changeStatus} disabled={statusBusy}><Text style={styles.confirmText}>{statusBusy ? t('saving', language) : t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
+      <Modal visible={confirmStatus} transparent animationType="fade" onRequestClose={() => setConfirmStatus(false)}><View style={styles.modalBackdrop}><View style={styles.modalCard}><Text style={[styles.modalTitle, { textAlign }]}>{status === 'active' ? lt('deactivateProviderQuestion', language) : lt('activateProviderQuestion', language)}</Text><View style={[styles.modalActions, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.cancelButton} onPress={() => setConfirmStatus(false)}><Text style={styles.cancelText}>{t('cancel', language)}</Text></TouchableOpacity><TouchableOpacity style={styles.confirmButton} onPress={changeStatus} disabled={statusBusy}><Text style={styles.confirmText}>{statusBusy ? t('saving', language) : t('confirm', language)}</Text></TouchableOpacity></View></View></View></Modal>
     </View>
   );
 }

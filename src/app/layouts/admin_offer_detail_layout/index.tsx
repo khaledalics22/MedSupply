@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
 import styles from './styles';
 import ProductImage from '../../components/product_image';
+import { lt } from '../../utils/localization';
 
 type OfferDetails = SearchOffer;
 
@@ -30,7 +31,7 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
         if (!active) return;
         setOffer(row ?? null);
       } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : (isArabic ? 'تعذر تحميل تفاصيل العرض.' : 'Unable to load offer details.'));
+        if (active) setError(caught instanceof Error ? caught.message : lt('unableLoadOfferDetails', language));
       } finally {
         if (active) setLoading(false);
       }
@@ -43,13 +44,13 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
     <View style={[styles.container, { direction: textDirection }]}> 
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'تفاصيل العرض' : 'Offer Details'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{t('offerDetailsTitle', language)}</Text>
         <View style={styles.headerSpace} />
       </View>
       {loading ? <View style={styles.contentLoading}><ActivityIndicator size="small" color="#208AEF" /></View> : error ? (
         <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{error}</Text></View>
       ) : !offer ? (
-        <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{isArabic ? 'العرض غير موجود.' : 'Offer not found.'}</Text></View>
+        <View style={styles.empty}><Text style={[styles.emptyText, { textAlign }]}>{lt('offerNotFound', language)}</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <ProductImage 
@@ -57,26 +58,26 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
             style={styles.image}
           />
           <View style={styles.sectionCard}>
-            <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'معلومات المنتج' : 'Product information'}</Text>
-            <OfferDetailField language={language} label={isArabic ? 'الاسم بالإنجليزية' : 'English name'} value={offer.productName} />
-            <OfferDetailField language={language} label={isArabic ? 'الاسم بالعربية' : 'Arabic name'} value={offer.arabicName || '—'} />
+            <Text style={[styles.sectionTitle, { textAlign }]}>{t('productInformation', language)}</Text>
+            <OfferDetailField language={language} label={t('englishProductName', language)} value={offer.productName} />
+            <OfferDetailField language={language} label={t('arabicProductName', language)} value={offer.arabicName || '—'} />
             <OfferDetailField language={language} label={t('strength', language)} value={offer.strength || '—'} />
             <OfferDetailField language={language} label={t('usesLabel', language)} value={offer.uses || '—'} />
             <OfferDetailField language={language} label={t('categoryLabel', language)} value={offer.category || '—'} />
           </View>
           <View style={styles.sectionCard}>
-            <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'معلومات العرض' : 'Offer information'}</Text>
+            <Text style={[styles.sectionTitle, { textAlign }]}>{t('offerInformation', language)}</Text>
             <OfferPricing offer={offer} language={language} />
             <OfferDetailField language={language} label={t('stockQuantity', language)} value={formatOfferStock(offer, language)} />
             <OfferDetailField language={language} label={t('availability', language)} value={t(offer.isAvailable ? 'active' : 'inactive', language)} />
           </View>
           <View style={styles.sectionCard}>
-            <Text style={[styles.sectionTitle, { textAlign }]}>{isArabic ? 'المورّد المرتبط' : 'Associated provider'}</Text>
-            <OfferDetailField language={language} label={isArabic ? 'المورّد' : 'Provider'} value={offer.providerName} />
-            <OfferDetailField language={language} label={isArabic ? 'النوع' : 'Type'} value={offer.providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
+            <Text style={[styles.sectionTitle, { textAlign }]}>{t('associatedProvider', language)}</Text>
+            <OfferDetailField language={language} label={t('providerLabel', language)} value={offer.providerName} />
+            <OfferDetailField language={language} label={lt('providerTypeLabel', language)} value={offer.providerType === 'store' ? t('store', language) : t('manufacturer', language)} />
             <TouchableOpacity style={styles.providerButton} onPress={() => onProviderDetails(offer.providerId)}>
               <Ionicons name="business-outline" size={18} color="#208AEF" />
-              <Text style={styles.providerButtonText}>{isArabic ? 'فتح تفاصيل المورّد' : 'Open provider details'}</Text>
+              <Text style={styles.providerButtonText}>{t('openProviderDetails', language)}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

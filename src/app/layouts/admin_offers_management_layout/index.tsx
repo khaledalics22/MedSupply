@@ -9,6 +9,7 @@ import type { SearchOffer } from '../../models/data_types';
 import { useAppState } from '../../state/app_state';
 import OfferCard from '../../components/offer_card';
 import styles from './styles';
+import { lt } from '../../utils/localization';
 
 type OfferRow = SearchOffer;
 type ProviderTypeFilter = 'all' | 'store' | 'manufacturer';
@@ -107,12 +108,12 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
     <View style={[styles.container, { direction: textDirection }]}> 
       <View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}> 
         <TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity>
-        <Text style={[styles.title, { textAlign }]}>{isArabic ? 'إدارة العروض' : 'Offers Management'}</Text>
+        <Text style={[styles.title, { textAlign }]}>{t('offersManagement', language)}</Text>
         <View style={{ flexDirection: isArabic ? 'row-reverse' : 'row', gap: 8 }}>
-          <TouchableOpacity style={styles.importButton} onPress={onImportOffers} accessibilityLabel={isArabic ? 'استيراد عروض Excel' : 'Import offers from Excel'}>
+          <TouchableOpacity style={styles.importButton} onPress={onImportOffers} accessibilityLabel={t('excelOfferImport', language)}>
             <Ionicons name="document-text-outline" size={20} color="#208AEF" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.addButton} onPress={onAddOffer} accessibilityLabel={isArabic ? 'إضافة عرض' : 'Add Offer'}>
+          <TouchableOpacity style={styles.addButton} onPress={onAddOffer} accessibilityLabel={t('addOffer', language)}>
             <Ionicons name="add" size={22} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
@@ -137,7 +138,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'available', 'low_stock', 'out_of_stock'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, stockFilter === filter && styles.filterActive]} onPress={() => setStockFilter(filter)}><Text style={[styles.filterText, stockFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{filter === 'all' ? t('allStock', language) : filter === 'available' ? t('available', language) : filter === 'low_stock' ? t('lowStock', language) : t('outOfStock', language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>{(['all', 'active', 'inactive'] as const).map((filter) => <TouchableOpacity key={filter} style={[styles.filter, availabilityFilter === filter && styles.filterActive]} onPress={() => setAvailabilityFilter(filter)}><Text style={[styles.filterText, availabilityFilter === filter && styles.filterTextActive, { writingDirection: textDirection }]}>{t(filter, language)}</Text></TouchableOpacity>)}</View>
         <View style={[styles.filters, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}>
-          <TouchableOpacity style={[styles.sortFilter, sortMode === 'updated' && styles.filterActive]} onPress={() => { setSortMode('updated'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'updated' && styles.filterTextActive]}>{isArabic ? 'الأحدث تحديثًا' : 'Recently updated'}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.sortFilter, sortMode === 'updated' && styles.filterActive]} onPress={() => { setSortMode('updated'); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === 'updated' && styles.filterTextActive]}>{lt('recentlyUpdated', language)}</Text></TouchableOpacity>
           {([['name', 'sortName'], ['priceAsc', 'lowestPrice'], ['priceDesc', 'highestPrice'], ['discount', 'discount'], ['stockAsc', 'lowestStock'], ['stockDesc', 'highestStock']] as const).map(([mode, label]) => (
             <TouchableOpacity key={mode} style={[styles.sortFilter, sortMode === mode && styles.filterActive]} onPress={() => { setSortMode(mode); setSortExplicit(true); }}><Text style={[styles.filterText, sortMode === mode && styles.filterTextActive]}>{t(label, language)}</Text></TouchableOpacity>
           ))}
@@ -151,7 +152,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
       ) : error && offers.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="alert-circle-outline" size={38} color="#BE123C" />
-          <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{isArabic ? 'تعذر تحميل العروض.' : 'Unable to load offers.'}</Text>
+          <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOffers', language)}</Text>
           <TouchableOpacity style={styles.retryButton} onPress={refresh}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity>
         </View>
       ) : (
@@ -161,7 +162,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
           contentContainerStyle={styles.list}
           refreshing={false}
           onRefresh={refresh}
-          ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? (isArabic ? 'البحث واسع جدًا. اكتب 3 أحرف على الأقل.' : 'Search is too broad. Type at least 3 characters.') : (isArabic ? 'لا توجد عروض.' : 'No offers found.')}</Text></View>}
+          ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? lt('searchTooBroad', language) : t('noOffersFound', language)}</Text></View>}
           renderItem={({ item }) => (
             <OfferCard
               offer={item}
