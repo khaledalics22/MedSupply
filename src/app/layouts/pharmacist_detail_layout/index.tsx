@@ -7,6 +7,8 @@ import type { User } from '../../models/auth';
 import { authService } from '../../models/auth_service';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { invalidateLayoutCachePrefix, useLazyLayoutCache } from '../../state/layout_cache';
 import styles from './styles';
 
 const SIGNED_URL_EXPIRY_SECONDS = 60 * 60;
@@ -17,6 +19,17 @@ type SignedRegistrationImage = { path: string; uri: string; expiresAt: number };
 
 export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharmacistId: string; onBack: () => void }) {
   const { orders, language } = useAppState();
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const pharmacistCache = useLazyLayoutCache<User | null>(
+    `admin:pharmacist-detail:${pharmacistId}:language=${language === 'ar' ? 'ar' : 'en'}`,
+    async () => {
+      const items = await authService.getPharmacists();
+      return items.find((item) => item.id === pharmacistId) ?? null;
+    },
+    { scope: accountScope, layoutId: 'admin:pharmacist-detail' },
+  );
+
   const [pharmacist, setPharmacist] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
@@ -40,8 +53,10 @@ export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharm
   const textAlign = isArabic ? 'right' : 'left';
 
   useEffect(() => {
-    authService.getPharmacists().then((items) => setPharmacist(items.find((item) => item.id === pharmacistId) ?? null)).catch(() => setError(t('unableLoadPharmacist', language))).finally(() => setLoading(false));
-  }, [pharmacistId, language]);
+    setLoading(pharmacistCache.loading);
+    setError(pharmacistCache.error ? t('unableLoadPharmacist', language) : '');
+    if (pharmacistCache.data !== null) setPharmacist(pharmacistCache.data);
+  }, [pharmacistCache.loading, pharmacistCache.error, pharmacistCache.data, language]);
 
   const rawImagePaths = pharmacist?.pharmacyImageUrls ?? EMPTY_IMAGE_PATHS;
   const imagePaths = useMemo(() => {
@@ -179,7 +194,10 @@ export default function PharmacistDetailLayout({ pharmacistId, onBack }: { pharm
     void refreshSignedImageUrls();
   };
 
-  const refresh = async () => { const items = await authService.getPharmacists(); setPharmacist(items.find((item) => item.id === pharmacistId) ?? null); };
+  const refresh = async () => {
+    invalidateLayoutCachePrefix('admin:pharmacists:', accountScope);
+    pharmacistCache.refresh();
+  };
   const orderHistory = useMemo(() => orders.filter((order) => order.pharmacistId === pharmacistId), [orders, pharmacistId]);
 
   const approve = async () => {

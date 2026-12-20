@@ -5,6 +5,8 @@ import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'reac
 import type { Order, OrderLineSnapshot } from '../../models/data_types';
 import { iocContainer } from '../../models/ioc_container';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache } from '../../state/layout_cache';
 import { t } from '../../i18n';
 import styles from './styles';
 
@@ -12,28 +14,30 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   const [order, setOrder] = useState<Order | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const [actionType, setActionType] = useState<'approve' | 'reject' | 'complete' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionFeedback, setActionFeedback] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const { approveOrder, rejectOrder, completeOrder, language } = useAppState();
+  const { user } = useAuthState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
   const actionInFlightRef = useRef(false);
 
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const orderCache = useLazyLayoutCache<Order | null | undefined>(
+    `admin:order-detail:${orderId}:language=${isArabic ? 'ar' : 'en'}`,
+    () => iocContainer.getDatabase().getOrderByIdAsync(orderId),
+    { scope: accountScope, layoutId: 'admin:admin-order-detail' },
+  );
+
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    iocContainer.getDatabase().getOrderByIdAsync(orderId)
-      .then((item) => { if (active) setOrder(item); })
-      .catch(() => { if (active) setError(t('unableLoadOrderFallback', language)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [orderId, refreshVersion, language]);
+    setLoading(orderCache.loading);
+    setError(orderCache.error ? t('unableLoadOrderFallback', language) : '');
+    if (orderCache.data != null) setOrder(orderCache.data);
+  }, [orderCache.loading, orderCache.error, orderCache.data, language]);
 
   const groups = useMemo(() => {
     const result = new Map<string, { name: string; type: 'store' | 'manufacturer'; minimum: number; lines: OrderLineSnapshot[] }>();
@@ -47,7 +51,7 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
   }, [order]);
 
   if (loading) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('loadingOrder', language)}</Text></View></View>;
-  if (error) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOrder', language)}</Text></View><View style={{ padding: 16 }}><Text style={[styles.errorText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.cancelButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('retry', language)}</Text></TouchableOpacity></View></View>;
+  if (error) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOrder', language)}</Text></View><View style={{ padding: 16 }}><Text style={[styles.errorText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.cancelButton} onPress={orderCache.refresh}><Text style={[styles.cancelText, { textAlign, writingDirection: textDirection }]}>{t('retry', language)}</Text></TouchableOpacity></View></View>;
   if (!order) return <View style={[styles.container, { direction: textDirection }]}><View style={[styles.header, { flexDirection: isArabic ? 'row-reverse' : 'row' }]}><TouchableOpacity style={styles.backButton} onPress={onBack}><Ionicons name="arrow-back" size={20} color="#FFFFFF" /></TouchableOpacity><Text style={[styles.title, { textAlign, writingDirection: textDirection }]}>{t('orderNotFound', language)}</Text></View></View>;
 
   const submitAction = async () => {
@@ -91,7 +95,6 @@ export default function AdminOrderDetailLayout({ orderId, onBack }: { orderId: s
         return;
       }
       if (result.refreshError) setActionError(t('unableLoadOrdersFallback', language));
-      setRefreshVersion((value) => value + 1);
     } finally {
       actionInFlightRef.current = false;
       setSubmitting(false);

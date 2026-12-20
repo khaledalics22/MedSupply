@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { invalidateLayoutCachePrefix, useLazyLayoutCache } from '../../state/layout_cache';
 import ProductImage from '../../components/product_image';
 import { lt } from '../../utils/localization';
 import styles from './styles';
@@ -28,26 +30,25 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
   const [error, setError] = useState('');
   const [confirmStatus, setConfirmStatus] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      setLoading(true); setError('');
-      try {
-        if (!supabase) throw new Error('Supabase is not configured.');
-        const [providerResult, offerResult] = await Promise.all([
-          supabase.from('providers').select('*').eq('id', providerId).is('deleted_at', null).single(),
-          supabase.from('product_offers').select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,products(id,name,arabic_name,dosage,image_url)').eq('provider_id', providerId),
-        ]);
-        if (providerResult.error) throw providerResult.error;
-        if (offerResult.error) throw offerResult.error;
-        if (!active) return;
-        setProvider(providerResult.data ?? null);
-        setOffers((offerResult.data ?? []).map((row) => {
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const providerCache = useLazyLayoutCache<{ provider: Record<string, unknown> | null; offers: Offer[] }>(
+    `admin:provider-detail:${providerId}:language=${isArabic ? 'ar' : 'en'}`,
+    async () => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      const [providerResult, offerResult] = await Promise.all([
+        supabase.from('providers').select('*').eq('id', providerId).is('deleted_at', null).single(),
+        supabase.from('product_offers').select('provider_id,product_id,consumer_price,discount_percentage,pharmacist_price,stock_quantity,is_available,products(id,name,arabic_name,dosage,image_url)').eq('provider_id', providerId),
+      ]);
+      if (providerResult.error) throw providerResult.error;
+      if (offerResult.error) throw offerResult.error;
+      return {
+        provider: providerResult.data ?? null,
+        offers: (offerResult.data ?? []).map((row) => {
           const productData = row.products as unknown;
           const product = Array.isArray(productData) ? productData[0] as Record<string, unknown> | undefined : productData as Record<string, unknown> | undefined;
           return {
@@ -57,16 +58,20 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
             discountPercentage: Number(row.discount_percentage ?? 0), stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity), isAvailable: Boolean(row.is_available),
             imageUrl: product?.image_url == null ? undefined : String(product.image_url),
           };
-        }));
-      } catch {
-        if (active) setError(lt('unableLoadProviderDetails', language));
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [providerId, refreshVersion, isArabic]);
+        }),
+      };
+    },
+    { scope: accountScope, layoutId: 'admin:provider-details' },
+  );
+
+  useEffect(() => {
+    setLoading(providerCache.loading);
+    setError(providerCache.error ? lt('unableLoadProviderDetails', language) : '');
+    if (providerCache.data) {
+      setProvider(providerCache.data.provider);
+      setOffers(providerCache.data.offers);
+    }
+  }, [providerCache.loading, providerCache.error, providerCache.data, language]);
 
   const associatedProducts = useMemo(() => {
     const unique = new Map<string, Offer>();
@@ -85,7 +90,9 @@ export default function ProviderDetailsLayout({ providerId, onBack, onEdit, onAd
       if (rpcError) throw rpcError;
       if (data) setProvider(data as unknown as Record<string, unknown>);
       setConfirmStatus(false);
-      setRefreshVersion((value) => value + 1);
+      invalidateLayoutCachePrefix('admin:provider-detail:', accountScope);
+      invalidateLayoutCachePrefix('admin:providers:', accountScope);
+      providerCache.refresh();
     } catch {
       setError(lt('unableUpdateProviderStatus', language));
       setConfirmStatus(false);

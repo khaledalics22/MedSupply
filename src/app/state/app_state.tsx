@@ -1,10 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
+import { AppState as RNAppState } from 'react-native';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { defaultLanguage, t, type LanguageCode } from '../i18n';
 import { iocContainer } from '../models/ioc_container';
 import type { CartItem, CheckoutValidationIssue, Order, OrderLineSnapshot } from '../models/data_types';
 import { useAuthState } from './auth_state';
+import { invalidateLayoutCache, invalidateLayoutCachePrefix, revalidateActiveLayout } from './layout_cache';
 
 export type NotificationItem = { id: string; title: string; message: string; read: boolean; createdAt: string };
 
@@ -41,7 +44,8 @@ type AppStateContextValue = {
   toggleFavoriteProduct: (productId: string) => void;
   isFavoriteProduct: (productId: string) => boolean;
   cartMutating: boolean;
-  adminOrdersRefreshVersion: number;
+  activeLayout: string;
+  setActiveLayout: (layout: string) => void;
 };
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
@@ -66,7 +70,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<string[]>([]);
-  const [adminOrdersRefreshVersion, setAdminOrdersRefreshVersion] = useState(0);
+  const [activeLayout, setActiveLayout] = useState('dashboard');
 
   const orderRequestKeyRef = useRef<string | null>(null);
   const orderRequestFingerprintRef = useRef<string | null>(null);
@@ -331,8 +335,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     try {
       const result = await iocContainer.getDatabase().approveOrderAsync(orderId);
-      setAdminOrdersRefreshVersion((value) => value + 1);
-      let refreshError: string | undefined;
       const persistedTimestamp = result.confirmedAt;
       setOrders((previous) => previous.map((item) => item.id === result.orderId
         ? { ...item, status: 'confirmed', ...(persistedTimestamp ? { confirmedAt: persistedTimestamp } : {}) }
@@ -342,13 +344,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
           setOrders(persisted);
         } else if (user?.role === 'admin') {
-          const persisted = await iocContainer.getDatabase().getAllOrdersAsync();
-          setOrders(persisted);
+          invalidateLayoutCachePrefix('admin:orders:', `${user.role}:${user.id}`);
+          invalidateLayoutCachePrefix('admin:dashboard:', `${user.role}:${user.id}`);
         }
-      } catch (caught) {
-        refreshError = caught instanceof Error ? caught.message : 'Unable to refresh the order list.';
+      } catch {
+        // Mutation succeeded; the affected layout will refresh when opened.
       }
-      return { success: true, errors: [], ...(refreshError ? { refreshError } : {}) };
+      return { success: true, errors: [] };
     } catch (caught) {
       return { success: false, errors: [caught instanceof Error ? caught.message : 'Unable to approve order.'] };
     }
@@ -368,8 +370,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         const persisted = await iocContainer.getDatabase().getOwnOrdersAsync(user.id);
         setOrders(persisted);
       } else if (user?.role === 'admin') {
-        const persisted = await iocContainer.getDatabase().getAllOrdersAsync();
-        setOrders(persisted);
+        invalidateLayoutCachePrefix('admin:orders:', `${user.role}:${user.id}`);
+        invalidateLayoutCachePrefix('admin:dashboard:', `${user.role}:${user.id}`);
       }
       return { success: true, errors: [] };
     } catch (caught) {
@@ -395,7 +397,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     try {
       const result = await iocContainer.getDatabase().completeOrderAsync(orderId);
-      setAdminOrdersRefreshVersion((value) => value + 1);
       let refreshError: string | undefined;
       const persistedTimestamp = result.completedAt;
       setOrders((previous) => previous.map((item) => item.id === result.orderId
@@ -503,6 +504,45 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return report;
   });
 
+  const lifecycleLayoutRef = useRef(activeLayout);
+  const lifecycleScopeRef = useRef(user ? `${user.role}:${user.id}` : 'anon');
+  const networkWasConnectedRef = useRef<boolean | null>(null);
+  lifecycleLayoutRef.current = activeLayout;
+  lifecycleScopeRef.current = user ? `${user.role}:${user.id}` : 'anon';
+
+  useEffect(() => {
+    const appSubscription = RNAppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+      }
+    });
+
+    let active = true;
+    void NetInfo.fetch().then((state) => {
+      if (active) networkWasConnectedRef.current = state.isConnected === true;
+    });
+
+    const networkSubscription = NetInfo.addEventListener((state) => {
+      if (!active) return;
+      const connected = state.isConnected === true;
+      const previous = networkWasConnectedRef.current;
+      if (previous === null) {
+        networkWasConnectedRef.current = connected;
+        return;
+      }
+      if (!previous && connected) {
+        revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+      }
+      networkWasConnectedRef.current = connected;
+    });
+
+    return () => {
+      active = false;
+      appSubscription.remove();
+      networkSubscription();
+    };
+  }, []);
+
   const value = useMemo<AppStateContextValue>(() => ({
     language,
     setLanguage: setLanguageState,
@@ -547,8 +587,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     toggleFavoriteProduct,
     isFavoriteProduct: (productId: string) => favoriteProducts.includes(productId),
     cartMutating,
-    adminOrdersRefreshVersion,
-  }), [language, cart, notifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating, adminOrdersRefreshVersion]);
+    activeLayout,
+    setActiveLayout,
+  }), [language, cart, notifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating, activeLayout]);
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

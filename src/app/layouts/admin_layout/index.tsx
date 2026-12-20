@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAuthState } from "../../state/auth_state";
 import { t } from "../../i18n";
 import { useAppState } from "../../state/app_state";
+import { useLazyLayoutCache } from "../../state/layout_cache";
 import styles from "./styles";
 import { supabase } from "../../../lib/supabase";
 
@@ -66,11 +67,46 @@ export default function AdminLayout({
   const [pendingPreview, setPendingPreview] = useState<Array<{ id: string; customerName?: string; createdAt: string; totalItems: number; totalPrice: number }>>([]);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState(false);
-  const [dashboardRefresh, setDashboardRefresh] = useState(0);
   const isArabic = language === "ar";
   const textDirection = isArabic ? "rtl" : "ltr";
   const textAlign = isArabic ? "right" : "left";
   const currency = t("currencyEGP", language);
+
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+
+  const dashboardCache = useLazyLayoutCache<{
+    pharmacistCounts: { total: number; pending: number }; providerCount: number; productCount: number; offerCount: number;
+    orderCounts: { pending: number; total: number }; pendingPreview: Array<{ id: string; customerName?: string; createdAt: string; totalItems: number; totalPrice: number }>;
+  }>('admin:dashboard', async () => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    const [pharmacistTotalResult, pharmacistPendingResult, providerResult, productResult, offerResult, orderTotalResult, orderPendingResult, pendingResult] = await Promise.all([
+      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pharmacist'),
+      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pharmacist').eq('account_status', 'pending'),
+      supabase.from('providers').select('id', { count: 'exact', head: true }).eq('status', 'active').is('deleted_at', null),
+      supabase.from('products').select('id', { count: 'exact', head: true }),
+      supabase.from('product_offers').select('provider_id,product_id', { count: 'exact', head: true }),
+      supabase.from('orders').select('id', { count: 'exact', head: true }),
+      supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      supabase.from('orders').select('id,created_at,total,pharmacist_id,profiles:pharmacist_id(full_name,pharmacy_name),order_items(quantity)').eq('status', 'pending').order('created_at', { ascending: false }).limit(3),
+    ]);
+    for (const result of [pharmacistTotalResult, pharmacistPendingResult, providerResult, productResult, offerResult, orderTotalResult, orderPendingResult, pendingResult]) {
+      if (result.error) throw new Error(`${result.error.code ?? 'DB_ERROR'}: ${result.error.message}`);
+    }
+    const previews = (pendingResult.data ?? []).map((row) => {
+      const profileData = row.profiles as unknown;
+      const profile = Array.isArray(profileData) ? profileData[0] as Record<string, unknown> | undefined : profileData as Record<string, unknown> | undefined;
+      const itemRows = Array.isArray(row.order_items) ? row.order_items as Array<Record<string, unknown>> : [];
+      return { id: String(row.id), customerName: profile?.full_name ? String(profile.full_name) : undefined, createdAt: String(row.created_at ?? ''), totalItems: itemRows.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0), totalPrice: Number(row.total ?? 0) };
+    });
+    return {
+      pharmacistCounts: { total: pharmacistTotalResult.count ?? 0, pending: pharmacistPendingResult.count ?? 0 },
+      providerCount: providerResult.count ?? 0,
+      productCount: productResult.count ?? 0,
+      offerCount: offerResult.count ?? 0,
+      orderCounts: { pending: orderPendingResult.count ?? 0, total: orderTotalResult.count ?? 0 },
+      pendingPreview: previews,
+    };
+  }, { scope: accountScope, layoutId: 'admin:dashboard' });
 
   const pendingOrderCount = orderCounts.pending;
   const pendingOrders = pendingPreview;
@@ -87,66 +123,17 @@ export default function AdminLayout({
   };
 
   useEffect(() => {
-    let active = true;
-    const loadDashboard = async () => {
-      setDashboardLoading(true);
-      setDashboardError(false);
-      try {
-        if (!supabase) throw new Error("Supabase is not configured.");
-
-        const [pharmacistTotalResult, pharmacistPendingResult, providerResult, productResult, offerResult, orderTotalResult, orderPendingResult, pendingResult] = await Promise.all([
-          supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "pharmacist"),
-          supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "pharmacist").eq("account_status", "pending"),
-          supabase.from("providers").select("id", { count: "exact", head: true }).eq("status", "active").is("deleted_at", null),
-          supabase.from("products").select("id", { count: "exact", head: true }),
-          supabase.from("product_offers").select("provider_id,product_id", { count: "exact", head: true }),
-          supabase.from("orders").select("id", { count: "exact", head: true }),
-          supabase.from("orders").select("id", { count: "exact", head: true }).eq("status", "pending"),
-          supabase.from("orders").select("id,created_at,total,pharmacist_id,profiles:pharmacist_id(full_name,pharmacy_name),order_items(quantity)").eq("status", "pending").order("created_at", { ascending: false }).limit(3),
-        ]);
-
-        for (const result of [pharmacistTotalResult, pharmacistPendingResult, providerResult, productResult, offerResult, orderTotalResult, orderPendingResult, pendingResult]) {
-          if (result.error) throw new Error(`${result.error.code ?? "DB_ERROR"}: ${result.error.message}`);
-        }
-
-        if (!active) return;
-
-        setPharmacistCounts({
-          total: pharmacistTotalResult.count ?? 0,
-          pending: pharmacistPendingResult.count ?? 0,
-        });
-        setProviderCount(providerResult.count ?? 0);
-        setOrderCounts({
-          pending: orderPendingResult.count ?? 0,
-          total: orderTotalResult.count ?? 0,
-        });
-        setProductCount(productResult.count ?? 0);
-        setOfferCount(offerResult.count ?? 0);
-
-        const previews = (pendingResult.data ?? []).map((row) => {
-          const profileData = row.profiles as unknown;
-          const profile = Array.isArray(profileData)
-            ? profileData[0] as Record<string, unknown> | undefined
-            : profileData as Record<string, unknown> | undefined;
-          const itemRows = Array.isArray(row.order_items) ? row.order_items as Array<Record<string, unknown>> : [];
-          return {
-            id: String(row.id),
-            customerName: profile?.full_name ? String(profile.full_name) : undefined,
-            createdAt: String(row.created_at ?? ""),
-            totalItems: itemRows.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0),
-            totalPrice: Number(row.total ?? 0),
-          };
-        });
-        setPendingPreview(previews);
-      } catch {
-        if (active) setDashboardError(true);
-      } finally {
-        if (active) setDashboardLoading(false);
-      }
-    };
-    void loadDashboard();
-    return () => { active = false; };
-  }, [dashboardRefresh]);
+    setDashboardLoading(dashboardCache.loading);
+    setDashboardError(dashboardCache.error);
+    if (dashboardCache.data) {
+      setPharmacistCounts(dashboardCache.data.pharmacistCounts);
+      setProviderCount(dashboardCache.data.providerCount);
+      setProductCount(dashboardCache.data.productCount);
+      setOfferCount(dashboardCache.data.offerCount);
+      setOrderCounts(dashboardCache.data.orderCounts);
+      setPendingPreview(dashboardCache.data.pendingPreview);
+    }
+  }, [dashboardCache.loading, dashboardCache.error, dashboardCache.data]);
 
   if (dashboardLoading)
     return (
@@ -288,7 +275,7 @@ export default function AdminLayout({
           </Text>
           <TouchableOpacity
             style={styles.viewAllButton}
-            onPress={() => setDashboardRefresh((value) => value + 1)}
+            onPress={dashboardCache.refresh}
           >
             <Text style={styles.viewAllText}>{t("retry", language)}</Text>
           </TouchableOpacity>

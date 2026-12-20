@@ -9,6 +9,8 @@ import { iocContainer } from '../../models/ioc_container';
 import { getStockStatus } from '../../models/database';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache, writeLayoutCache } from '../../state/layout_cache';
 import { getLocalizedCategoryName } from '../../utils/category_localization';
 import { lt } from '../../utils/localization';
 import styles from './styles';
@@ -32,7 +34,6 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
@@ -41,48 +42,38 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
   const [offset, setOffset] = useState(0);
   const requestInFlight = useRef(false);
   const requestIdRef = useRef(0);
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const filters = { search: debouncedQuery, category: categoryId, providerType, stock: stockFilter, availability: availabilityFilter, sortMode, sortExplicit };
+  const productCacheKey = `admin:products:query=${encodeURIComponent(debouncedQuery)}:category=${categoryId}:provider=${providerType}:stock=${stockFilter}:availability=${availabilityFilter}:sort=${sortMode}:${sortExplicit}:size=25`;
+  const productCache = useLazyLayoutCache<{ products: Product[]; categories: import('../../models/data_types').Specialty[]; storeNames: Record<string,string>; manufacturerNames: Record<string,string>; tooBroad: boolean; nextOffset: number; hasMore: boolean }>(
+    productCacheKey,
+    async () => {
+      const page = await database.getAdminProductOverviewAsync(0, filters, 25);
+      return { products: page.products, categories: page.categories, storeNames: page.storeNames, manufacturerNames: page.manufacturerNames, tooBroad: page.queryTooBroad === true, nextOffset: page.nextOffset, hasMore: page.hasMore };
+    },
+    { scope: accountScope, layoutId: 'admin:product-overview' },
+  );
+
+  useEffect(() => {
+    setLoading(productCache.loading); setLoadingMore(false);
+    if (productCache.error) setError(t('unableLoadProductOverviewFallback', language));
+    else setError('');
+    if (productCache.data) {
+      setSpecialties(productCache.data.categories);
+      setStoreNames(productCache.data.storeNames);
+      setManufacturerNames(productCache.data.manufacturerNames);
+      setProducts(productCache.data.products);
+      setTooBroad(productCache.data.tooBroad);
+      setOffset(productCache.data.nextOffset);
+      setHasMore(productCache.data.hasMore);
+    }
+  }, [productCache.loading, productCache.error, productCache.data, language]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
     return () => clearTimeout(timer);
   }, [query]);
-
-  useEffect(() => {
-    let active = true;
-    const resetAndLoad = async () => {
-      const requestId = ++requestIdRef.current;
-      requestInFlight.current = true;
-      setLoading(true); setLoadingMore(false); setError(''); setOffset(0); setHasMore(true); setProducts([]); setTooBroad(false);
-      try {
-        const page = await database.getAdminProductOverviewAsync(0, {
-          search: debouncedQuery,
-          category: categoryId,
-          providerType,
-          stock: stockFilter,
-          availability: availabilityFilter,
-          sortMode,
-          sortExplicit,
-        }, 25);
-        if (!active) return;
-        setSpecialties(page.categories);
-        setStoreNames(page.storeNames);
-        setManufacturerNames(page.manufacturerNames);
-        setProducts(page.products);
-        setTooBroad(page.queryTooBroad === true);
-        setOffset(page.nextOffset);
-        setHasMore(page.hasMore);
-      } catch (caught) {
-        if (active && requestId === requestIdRef.current) setError(caught instanceof Error ? caught.message : t('unableLoadProductOverviewFallback', language));
-      } finally {
-        if (requestId === requestIdRef.current) {
-          requestInFlight.current = false;
-          if (active) setLoading(false);
-        }
-      }
-    };
-    void resetAndLoad();
-    return () => { active = false; };
-  }, [database, refreshVersion, language, debouncedQuery, categoryId, providerType, stockFilter, availabilityFilter, sortMode, sortExplicit]);
 
   const loadMore = async () => {
     if (loading || loadingMore || !hasMore || requestInFlight.current) return;
@@ -102,7 +93,17 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
       if (requestId !== requestIdRef.current) return;
       setProducts((current) => {
         const keys = new Set(current.map((product) => `${product.sellerId}:${product.id}`));
-        return [...current, ...page.products.filter((product) => !keys.has(`${product.sellerId}:${product.id}`))];
+        const accumulated = [...current, ...page.products.filter((product) => !keys.has(`${product.sellerId}:${product.id}`))];
+        void writeLayoutCache(`${accountScope}:${productCacheKey}`, {
+          products: accumulated,
+          categories: page.categories,
+          storeNames: page.storeNames,
+          manufacturerNames: page.manufacturerNames,
+          tooBroad,
+          nextOffset: page.nextOffset,
+          hasMore: page.hasMore,
+        });
+        return accumulated;
       });
       setOffset(page.nextOffset);
       setHasMore(page.hasMore);
@@ -175,7 +176,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
         onEndReached={loadMore}
         onEndReachedThreshold={0.35}
         refreshing={loading && products.length > 0}
-        onRefresh={() => setRefreshVersion((value) => value + 1)}
+        onRefresh={productCache.refresh}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 16, alignItems: 'center' }}><ActivityIndicator color="#208AEF" /></View> : undefined}
         ListEmptyComponent={loading || error ? undefined : <View style={styles.empty}><Ionicons name="cube-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('noProductsFound', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? lt('searchTooBroad', language) : t('tryChangeFilters', language)}</Text></View>}
         renderItem={({ item }: { item: Product }) => (
@@ -195,7 +196,7 @@ export default function AdminProductOverviewLayout({ onBack, onProductSelected, 
             </View>
           </TouchableOpacity>
         )} />
-      {error ? <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProducts', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.clearButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.clearText}>{t('retry', language)}</Text></TouchableOpacity></View> : null}
+      {error ? <View style={styles.empty}><Text style={[styles.emptyTitle, { textAlign, writingDirection: textDirection }]}>{t('unableLoadProducts', language)}</Text><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{error}</Text><TouchableOpacity style={styles.clearButton} onPress={productCache.refresh}><Text style={styles.clearText}>{t('retry', language)}</Text></TouchableOpacity></View> : null}
     </View>
   );
 }

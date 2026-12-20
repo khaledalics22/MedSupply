@@ -7,6 +7,8 @@ import { supabase } from '../../../lib/supabase';
 import FilterPanel from '../../components/filter_panel';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache, writeLayoutCache } from '../../state/layout_cache';
 import { lt } from '../../utils/localization';
 import styles from './styles';
 
@@ -69,7 +71,7 @@ export default function AdminOrdersLayout({
   initialSearch?: string;
   onFiltersChange?: (statuses: OrderStatus[], startDate: string, endDate: string, search: string) => void;
 }) {
-  const { language, adminOrdersRefreshVersion } = useAppState();
+  const { language } = useAppState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -89,10 +91,66 @@ export default function AdminOrdersLayout({
   const [error, setError] = useState('');
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const inFlightRef = useRef(false);
   const requestIdRef = useRef(0);
   const PAGE_SIZE = 25;
+
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const ordersCacheKey = `admin:orders:statuses=${statusFilters.join(',')}:start=${startDate}:end=${endDate}:query=${encodeURIComponent(debouncedSearch)}:size=${PAGE_SIZE}`;
+  const ordersCache = useLazyLayoutCache<{ orders: AdminOrderRow[]; hasMore: boolean }>(
+    ordersCacheKey,
+    async () => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      if (!isValidDate(startDate) || !isValidDate(endDate) || startDate > endDate) return { orders: [], hasMore: false };
+      let request = supabase.from('orders').select('id,pharmacist_id,status,subtotal,total,created_at,profiles:pharmacist_id(full_name, pharmacy_name, email, phone)').gte('created_at', `${startDate}T00:00:00.000Z`).lte('created_at', `${endDate}T23:59:59.999Z`).order('created_at', { ascending: false }).order('id', { ascending: true }).range(0, PAGE_SIZE - 1);
+      if (statusFilters.length > 0) request = request.in('status', statusFilters);
+      const { data, error } = await request;
+      if (error) throw error;
+      const rows = data ?? [];
+      if (rows.length === 0) return { orders: [], hasMore: false };
+      const orderIds = rows.map((row) => String(row.id));
+      const { data: itemRows, error: itemsError } = await supabase.from('order_items').select('order_id,provider_id,product_id,quantity,product_name_snapshot,provider_name_snapshot,consumer_price_snapshot,discount_percentage_snapshot,pharmacist_price_snapshot,line_total').in('order_id', orderIds);
+      if (itemsError) throw itemsError;
+      const providerIds = Array.from(new Set((itemRows ?? []).map((item) => String(item.provider_id)).filter(Boolean)));
+      let providerRows: Array<Record<string, unknown>> = [];
+      if (providerIds.length > 0) {
+        const { data, error: providersError } = await supabase.from('providers').select('id,name,provider_type').in('id', providerIds);
+        if (providersError) throw providersError;
+        providerRows = data ?? [];
+      }
+      const providerMap = new Map(providerRows.map((provider) => [String(provider.id), { name: String(provider.name ?? lt('unknownProvider', language)), type: String(provider.provider_type) === 'manufacturer' ? 'manufacturer' as const : 'store' as const }]));
+      const mapped = rows.map((row) => {
+        const profileData = row.profiles as unknown;
+        const profile = Array.isArray(profileData) ? profileData[0] as Record<string, unknown> | undefined : profileData as Record<string, unknown> | undefined;
+        const groups = new Map<string, ProviderOrderGroup>();
+        for (const item of (itemRows ?? []).filter((candidate) => String(candidate.order_id) === String(row.id))) {
+          const providerId = String(item.provider_id); const provider = providerMap.get(providerId);
+          const providerName = provider?.name ?? String(item.provider_name_snapshot ?? lt('unknownProvider', language));
+          const providerType = provider?.type ?? 'store'; const key = `${providerType}-${providerId}`;
+          const quantity = Number(item.quantity ?? 0); const consumerPrice = Number(item.consumer_price_snapshot ?? 0); const pharmacistPrice = Number(item.pharmacist_price_snapshot ?? 0); const lineTotal = Number(item.line_total ?? pharmacistPrice * quantity);
+          const line = { productId: String(item.product_id ?? ''), productName: String(item.product_name_snapshot ?? ''), quantity, consumerPrice, pharmacistPrice, discountPercentage: Number(item.discount_percentage_snapshot ?? 0), lineTotal };
+          const existing = groups.get(key);
+          if (existing) { existing.lines.push(line); existing.quantity += quantity; existing.subtotalBefore += consumerPrice * quantity; existing.subtotalAfter += lineTotal; }
+          else groups.set(key, { key, name: providerName, type: providerType, minimum: 0, subtotalBefore: consumerPrice * quantity, subtotalAfter: lineTotal, quantity, lines: [line] });
+        }
+        const providerGroups = Array.from(groups.values());
+        return { id: String(row.id), customerName: profile?.full_name ? String(profile.full_name) : t('pharmacistFallback', language), status: String(row.status) as OrderStatus, createdAt: String(row.created_at ?? ''), totalItems: providerGroups.reduce((sum, group) => sum + group.quantity, 0), totalPrice: Number(row.total ?? 0), subtotalAmount: Number(row.subtotal ?? 0), groups: providerGroups };
+      });
+      return { orders: mapped, hasMore: mapped.length === PAGE_SIZE };
+    },
+    { scope: accountScope, layoutId: 'admin:admin-orders' },
+  );
+
+  useEffect(() => {
+    setLoading(ordersCache.loading);
+    setError(ordersCache.error ? t('unableLoadOrdersFallback', language) : '');
+    if (ordersCache.data) {
+      setOrders(ordersCache.data.orders);
+      setHasMore(ordersCache.data.hasMore);
+      setOffset(0);
+    }
+  }, [ordersCache.loading, ordersCache.error, ordersCache.data, language]);
 
   const notifyFilterChange = (statuses: OrderStatus[], nextStart: string, nextEnd: string) => {
     onFiltersChange?.(statuses, nextStart, nextEnd, searchQuery);
@@ -101,6 +159,7 @@ export default function AdminOrdersLayout({
   useEffect(() => {
     let active = true;
     const load = async () => {
+      if (offset === 0) return;
       if (!isValidDate(startDate) || !isValidDate(endDate)) {
         setDateError(lt('invalidDateRange', language));
         setLoading(false);
@@ -237,7 +296,11 @@ export default function AdminOrdersLayout({
           };
         });
 
-        setOrders((current) => offset === 0 ? mapped : [...current, ...mapped]);
+        setOrders((current) => {
+          const accumulated = offset === 0 ? mapped : [...current, ...mapped];
+          void writeLayoutCache(`${accountScope}:${ordersCacheKey}`, { orders: accumulated, hasMore: mapped.length === PAGE_SIZE });
+          return accumulated;
+        });
         setHasMore(mapped.length === PAGE_SIZE);
       } catch (caught) {
         const dbError = caught as { message?: string; code?: string; details?: string; hint?: string };
@@ -261,7 +324,7 @@ export default function AdminOrdersLayout({
     };
     void load();
     return () => { active = false; };
-  }, [statusFilters, startDate, endDate, debouncedSearch, offset, refreshVersion, adminOrdersRefreshVersion, isArabic]);
+  }, [statusFilters, startDate, endDate, debouncedSearch, offset, isArabic]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore || dateError) return;
@@ -271,7 +334,7 @@ export default function AdminOrdersLayout({
   const refresh = () => {
     setOffset(0);
     setHasMore(true);
-    setRefreshVersion((value) => value + 1);
+    ordersCache.refresh();
   };
 
   const toggleStatus = (status: OrderStatus) => {

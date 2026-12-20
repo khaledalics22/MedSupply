@@ -6,6 +6,8 @@ import { supabase } from '../../../lib/supabase';
 import ProductImage from '../../components/product_image';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache } from '../../state/layout_cache';
 import { lt } from '../../utils/localization';
 import styles from './styles';
 
@@ -31,49 +33,46 @@ export default function AdminProductDetailLayout({ productId, onBack }: { produc
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const productCache = useLazyLayoutCache<CatalogProduct | null>(
+    `admin:product-detail:${productId}:language=${isArabic ? 'ar' : 'en'}`,
+    async () => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      let result = await supabase
+        .from('products')
+        .select('id,name,arabic_name,strength,uses,category,description,dosage,package_size,image_url')
+        .eq('id', productId)
+        .maybeSingle();
+      if (result.error) {
+        result = await supabase
+          .from('products')
+          .select('id,name,arabic_name,strength,uses,category,description,dosage,package_size')
+          .eq('id', productId)
+          .maybeSingle();
+      }
+      if (result.error) throw result.error;
+      const row = result.data as Record<string, unknown> | null;
+      return row ? {
+        id: String(row.id), name: String(row.name ?? ''), arabicName: String(row.arabic_name ?? ''),
+        strength: String(row.strength ?? ''), uses: String(row.uses ?? ''), category: String(row.category ?? ''),
+        description: String(row.description ?? ''), dosage: String(row.dosage ?? ''), packageSize: String(row.package_size ?? ''),
+        imageUrl: String(row.image_url ?? ''),
+      } : null;
+    },
+    { scope: accountScope, layoutId: 'admin:admin-product-detail' },
+  );
+
   useEffect(() => {
     let active = true;
     const load = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        if (!supabase) throw new Error('Supabase is not configured.');
-        let result = await supabase
-          .from('products')
-          .select('id,name,arabic_name,strength,uses,category,description,dosage,package_size,image_url')
-          .eq('id', productId)
-          .maybeSingle();
-        if (result.error) {
-          result = await supabase
-            .from('products')
-            .select('id,name,arabic_name,strength,uses,category,description,dosage,package_size')
-            .eq('id', productId)
-            .maybeSingle();
-        }
-        if (result.error) throw result.error;
-        if (!active) return;
-        const row = result.data as Record<string, unknown> | null;
-        setProduct(row ? {
-          id: String(row.id),
-          name: String(row.name ?? ''),
-          arabicName: String(row.arabic_name ?? ''),
-          strength: String(row.strength ?? ''),
-          uses: String(row.uses ?? ''),
-          category: String(row.category ?? ''),
-          description: String(row.description ?? ''),
-          dosage: String(row.dosage ?? ''),
-          packageSize: String(row.package_size ?? ''),
-          imageUrl: String(row.image_url ?? ''),
-        } : null);
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : lt('unableLoadProductDetails', language));
-      } finally {
-        if (active) setLoading(false);
-      }
+      setLoading(productCache.loading);
+      setError(productCache.error ? lt('unableLoadProductDetails', language) : '');
+      if (productCache.data !== null) setProduct(productCache.data);
     };
-    void load();
+    load();
     return () => { active = false; };
-  }, [productId, isArabic]);
+  }, [productCache.loading, productCache.error, productCache.data, language]);
 
   return (
     <View style={[styles.container, { direction: textDirection }]}> 

@@ -7,6 +7,8 @@ import type { SearchOffer } from '../../models/data_types';
 import { formatOfferStock, OfferDetailField, OfferPricing } from '../../components/offer_presentation';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache } from '../../state/layout_cache';
 import styles from './styles';
 import ProductImage from '../../components/product_image';
 import { lt } from '../../utils/localization';
@@ -22,23 +24,19 @@ export default function AdminOfferDetailLayout({ providerId, productId, onBack, 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+  const offerCache = useLazyLayoutCache<OfferDetails | null | undefined>(
+    `admin:offer-detail:${providerId}:${productId}:language=${isArabic ? 'ar' : 'en'}`,
+    () => iocContainer.getDatabase().getAdminOfferByProviderProductAsync(providerId, productId),
+    { scope: accountScope, layoutId: 'admin:offer-detail' },
+  );
+
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      setLoading(true); setError('');
-      try {
-        const row = await iocContainer.getDatabase().getAdminOfferByProviderProductAsync(providerId, productId);
-        if (!active) return;
-        setOffer(row ?? null);
-      } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : lt('unableLoadOfferDetails', language));
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [providerId, productId, isArabic]);
+    setLoading(offerCache.loading);
+    setError(offerCache.error ? lt('unableLoadOfferDetails', language) : '');
+    if (offerCache.data != null) setOffer(offerCache.data);
+  }, [offerCache.loading, offerCache.error, offerCache.data, language]);
 
   return (
     <View style={[styles.container, { direction: textDirection }]}> 

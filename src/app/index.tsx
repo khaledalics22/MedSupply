@@ -51,6 +51,7 @@ import AdminOfferFormLayout from './layouts/admin_offer_form_layout';
 import AdminOfferExcelImportLayout from './layouts/admin_offer_excel_import_layout';
 import AdminProductDetailLayout from './layouts/admin_product_detail_layout';
 import AdminOfferDetailLayout from './layouts/admin_offer_detail_layout';
+import { invalidateLayoutCachePrefix } from './state/layout_cache';
 
 function useDoubleBackToExit(resetKey: string, language: LanguageCode) {
   const pendingExit = useRef(false);
@@ -354,7 +355,10 @@ function RoleBasedApp() {
 }
 
 function AdminApp() {
-  const { language } = useAppState();
+  const { language, setActiveLayout } = useAppState();
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
+
   const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'offer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'admin-product-detail' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
   const [adminOffersRefreshVersion, setAdminOffersRefreshVersion] = useState(0);
   const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
@@ -393,6 +397,10 @@ function AdminApp() {
 
   const openStoreForm = (storeId?: string) => { setEditingStoreId(storeId); setScreen('store-form'); };
   const openManufacturerForm = (factoryId?: string) => { setEditingFactoryId(factoryId); setScreen('manufacturer-form'); };
+
+  useEffect(() => {
+    setActiveLayout(`admin:${screen}`);
+  }, [screen, setActiveLayout]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -452,7 +460,11 @@ function AdminApp() {
     return <ProviderFormLayout
       providerId={editingProviderId}
       onBack={() => setScreen(editingProviderId ? 'provider-details' : 'provider-management')}
-      onSaved={() => setScreen(editingProviderId ? 'provider-details' : 'provider-management')}
+      onSaved={() => {
+        invalidateLayoutCachePrefix('admin:providers:', accountScope);
+        invalidateLayoutCachePrefix('admin:provider-detail:', accountScope);
+        setScreen(editingProviderId ? 'provider-details' : 'provider-management');
+      }}
     />;
   }
   if (screen === 'provider-details' && selectedProviderId) {
@@ -469,7 +481,13 @@ function AdminApp() {
     return <AdminOfferFormLayout
       preselectedProviderId={offerFormProviderId}
       onBack={() => setScreen(offerFormOrigin)}
-      onSaved={() => setScreen(offerFormOrigin)}
+      onSaved={() => {
+        invalidateLayoutCachePrefix('admin:offers:', accountScope);
+        invalidateLayoutCachePrefix('admin:offer-detail:', accountScope);
+        invalidateLayoutCachePrefix('admin:provider-detail:', accountScope);
+        invalidateLayoutCachePrefix('admin:products:', accountScope);
+        setScreen(offerFormOrigin);
+      }}
     />;
   }
   if (screen === 'offer-excel-import') {
@@ -477,6 +495,10 @@ function AdminApp() {
       initialProviderId={excelImportProviderId}
       onBack={() => setScreen(excelImportOrigin)}
       onSuccess={() => {
+        invalidateLayoutCachePrefix('admin:offers:', accountScope);
+        invalidateLayoutCachePrefix('admin:offer-detail:', accountScope);
+        invalidateLayoutCachePrefix('admin:provider-detail:', accountScope);
+        invalidateLayoutCachePrefix('admin:products:', accountScope);
         setAdminOffersRefreshVersion((value) => value + 1);
         setScreen(excelImportOrigin);
       }}

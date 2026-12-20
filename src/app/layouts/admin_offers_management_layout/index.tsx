@@ -7,6 +7,8 @@ import { t } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
 import type { SearchOffer } from '../../models/data_types';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache, writeLayoutCache } from '../../state/layout_cache';
 import OfferCard from '../../components/offer_card';
 import styles from './styles';
 import { lt } from '../../utils/localization';
@@ -23,7 +25,6 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [query, setQuery] = useState('');
@@ -38,6 +39,8 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
   const requestInFlight = useRef(false);
   const requestIdRef = useRef(0);
   const database = iocContainer.getDatabase();
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
   const PAGE_SIZE = 25;
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
@@ -49,31 +52,30 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
   }, [query]);
 
   const filters = { search: debouncedQuery, providerType, stock: stockFilter, availability: availabilityFilter, sortMode, sortExplicit };
+  const offersCacheKey = `admin:offers:query=${encodeURIComponent(debouncedQuery)}:provider=${providerType}:stock=${stockFilter}:availability=${availabilityFilter}:sort=${sortMode}:${sortExplicit}:size=${PAGE_SIZE}`;
+  const offersCache = useLazyLayoutCache<{ offers: OfferRow[]; tooBroad: boolean; nextOffset: number; hasMore: boolean }>(
+    offersCacheKey,
+    async () => {
+      const page = await database.searchAdminProviderOffersAsync(filters, 0, PAGE_SIZE);
+      return { offers: page.offers, tooBroad: page.queryTooBroad === true, nextOffset: page.nextOffset, hasMore: page.hasMore };
+    },
+    { scope: accountScope, layoutId: 'admin:admin-offers' },
+  );
 
-  // Any change to search, filters, sort, or refresh restarts from the first page.
   useEffect(() => {
-    let active = true;
-    const requestId = ++requestIdRef.current;
-    requestInFlight.current = true;
-    setLoading(true); setLoadingMore(false); setError(false); setOffset(0); setHasMore(true); setOffers([]); setTooBroad(false);
-    database.searchAdminProviderOffersAsync(filters, 0, PAGE_SIZE)
-      .then((page) => {
-        if (!active) return;
-        setOffers(page.offers);
-        setTooBroad(page.queryTooBroad === true);
-        setOffset(page.nextOffset);
-        setHasMore(page.hasMore);
-      })
-      .catch(() => { if (active) setError(true); })
-      .finally(() => {
-        if (requestId === requestIdRef.current) {
-          requestInFlight.current = false;
-          if (active) setLoading(false);
-        }
-      });
-    return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [database, refreshVersion, externalRefreshVersion, debouncedQuery, providerType, stockFilter, availabilityFilter, sortMode, sortExplicit]);
+    setLoading(offersCache.loading);
+    setError(offersCache.error);
+    if (offersCache.data) {
+      setOffers(offersCache.data.offers);
+      setTooBroad(offersCache.data.tooBroad);
+      setOffset(offersCache.data.nextOffset);
+      setHasMore(offersCache.data.hasMore);
+    }
+  }, [offersCache.loading, offersCache.error, offersCache.data]);
+
+  useEffect(() => {
+    if (externalRefreshVersion > 0) offersCache.refresh();
+  }, [externalRefreshVersion, offersCache.refresh]);
 
   const loadMore = async () => {
     if (loading || loadingMore || !hasMore || requestInFlight.current) return;
@@ -85,7 +87,9 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
       if (requestId !== requestIdRef.current) return;
       setOffers((current) => {
         const keys = new Set(current.map((offer) => `${offer.providerId}:${offer.productId}`));
-        return [...current, ...page.offers.filter((offer) => !keys.has(`${offer.providerId}:${offer.productId}`))];
+        const accumulated = [...current, ...page.offers.filter((offer) => !keys.has(`${offer.providerId}:${offer.productId}`))];
+        void writeLayoutCache(`${accountScope}:${offersCacheKey}`, { offers: accumulated, tooBroad, nextOffset: page.nextOffset, hasMore: page.hasMore });
+        return accumulated;
       });
       setOffset(page.nextOffset);
       setHasMore(page.hasMore);
@@ -98,8 +102,6 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
       }
     }
   };
-
-  const refresh = () => setRefreshVersion((value) => value + 1);
 
   const clearFilters = () => { setQuery(''); setProviderType('all'); setStockFilter('all'); setAvailabilityFilter('all'); setSortMode('updated'); setSortExplicit(false); };
   const activeFilterCount = (providerType !== 'all' ? 1 : 0) + (stockFilter !== 'all' ? 1 : 0) + (availabilityFilter !== 'all' ? 1 : 0) + (query.trim() ? 1 : 0) + (sortMode !== 'updated' ? 1 : 0);
@@ -153,7 +155,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
         <View style={styles.emptyState}>
           <Ionicons name="alert-circle-outline" size={38} color="#BE123C" />
           <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('unableLoadOffers', language)}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={refresh}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.retryButton} onPress={offersCache.refresh}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity>
         </View>
       ) : (
         <FlatList
@@ -161,7 +163,7 @@ export default function AdminOffersManagementLayout({ onBack, onProviderSelected
           keyExtractor={(item) => `${item.providerId}:${item.productId}`}
           contentContainerStyle={styles.list}
           refreshing={false}
-          onRefresh={refresh}
+          onRefresh={offersCache.refresh}
           ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="pricetag-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{tooBroad ? lt('searchTooBroad', language) : t('noOffersFound', language)}</Text></View>}
           renderItem={({ item }) => (
             <OfferCard

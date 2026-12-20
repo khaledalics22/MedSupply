@@ -6,6 +6,8 @@ import FilterPanel from '../../components/filter_panel';
 import { supabase } from '../../../lib/supabase';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache } from '../../state/layout_cache';
 import { lt } from '../../utils/localization';
 import styles from './styles';
 
@@ -26,6 +28,8 @@ export type UnifiedProvider = {
 
 export default function ProviderManagementLayout({ onBack, onAdd, onEdit, onSelected }: { onBack: () => void; onAdd: () => void; onEdit: (providerId: string) => void; onSelected: (providerId: string) => void }) {
   const { language } = useAppState();
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
   const [providers, setProviders] = useState<UnifiedProvider[]>([]);
   const [query, setQuery] = useState('');
   const [providerType, setProviderType] = useState<'all' | 'store' | 'manufacturer'>('all');
@@ -33,46 +37,42 @@ export default function ProviderManagementLayout({ onBack, onAdd, onEdit, onSele
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
 
+  const providerCache = useLazyLayoutCache<UnifiedProvider[]>(
+    `admin:providers:query=${encodeURIComponent(query.trim())}:type=${providerType}:status=${status}:limit=500`,
+    async () => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      let request = supabase
+        .from('providers')
+        .select('id,provider_type,name,description,image_url,phone,email,contact_person,rating,minimum_order_value,certification,status')
+        .is('deleted_at', null)
+        .eq('status', status)
+        .order('name', { ascending: true })
+        .limit(500);
+      if (providerType !== 'all') request = request.eq('provider_type', providerType);
+      const normalized = query.trim();
+      if (normalized) request = request.ilike('name', `%${normalized}%`);
+      const { data, error: queryError } = await request;
+      if (queryError) throw queryError;
+      return (data ?? []).map((row) => ({
+        id: String(row.id), providerType: String(row.provider_type) as 'store' | 'manufacturer', name: String(row.name ?? ''),
+        description: String(row.description ?? ''), imageUrl: String(row.image_url ?? ''), phone: String(row.phone ?? ''),
+        email: row.email == null ? '' : String(row.email), contactPerson: String(row.contact_person ?? ''),
+        rating: row.rating == null ? null : Number(row.rating), minimumOrderValue: Number(row.minimum_order_value ?? 0),
+        certification: String(row.certification ?? ''), status: String(row.status) as 'active' | 'inactive',
+      }));
+    },
+    { scope: accountScope, layoutId: 'admin:provider-management' },
+  );
+
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      setLoading(true); setError(false);
-      try {
-        if (!supabase) throw new Error('Supabase is not configured.');
-        let request = supabase
-          .from('providers')
-          .select('id,provider_type,name,description,image_url,phone,email,contact_person,rating,minimum_order_value,certification,status')
-          .is('deleted_at', null)
-          .eq('status', status)
-          .order('name', { ascending: true })
-          .limit(500);
-        if (providerType !== 'all') request = request.eq('provider_type', providerType);
-        const normalized = query.trim();
-        if (normalized) request = request.ilike('name', `%${normalized}%`);
-        const { data, error: queryError } = await request;
-        if (queryError) throw queryError;
-        if (!active) return;
-        setProviders((data ?? []).map((row) => ({
-          id: String(row.id), providerType: String(row.provider_type) as 'store' | 'manufacturer', name: String(row.name ?? ''),
-          description: String(row.description ?? ''), imageUrl: String(row.image_url ?? ''), phone: String(row.phone ?? ''),
-          email: row.email == null ? '' : String(row.email), contactPerson: String(row.contact_person ?? ''),
-          rating: row.rating == null ? null : Number(row.rating), minimumOrderValue: Number(row.minimum_order_value ?? 0),
-          certification: String(row.certification ?? ''), status: String(row.status) as 'active' | 'inactive',
-        })));
-      } catch {
-        if (active) setError(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [query, providerType, status, refreshVersion]);
+    setLoading(providerCache.loading);
+    setError(providerCache.error);
+    if (providerCache.data) setProviders(providerCache.data);
+  }, [providerCache.loading, providerCache.error, providerCache.data]);
 
   const title = lt('providerManagementTitle', language);
 
@@ -99,13 +99,13 @@ export default function ProviderManagementLayout({ onBack, onAdd, onEdit, onSele
         </View>
       </FilterPanel>
 
-      {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingEllipsis', language)}</Text> : error ? <View style={styles.emptyState}><Text style={[styles.emptyText, { textAlign }]}>{t('unableLoadProviders', language)}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setRefreshVersion((value) => value + 1)}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity></View> : (
+      {loading ? <Text style={[styles.emptyText, { textAlign, writingDirection: textDirection }]}>{t('loadingEllipsis', language)}</Text> : error ? <View style={styles.emptyState}><Text style={[styles.emptyText, { textAlign }]}>{t('unableLoadProviders', language)}</Text><TouchableOpacity style={styles.retryButton} onPress={providerCache.refresh}><Text style={styles.retryText}>{t('retry', language)}</Text></TouchableOpacity></View> : (
         <FlatList
           data={providers}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           refreshing={loading}
-          onRefresh={() => setRefreshVersion((value) => value + 1)}
+          onRefresh={providerCache.refresh}
           ListEmptyComponent={<View style={styles.emptyState}><Ionicons name="business-outline" size={38} color="#94A3B8" /><Text style={[styles.emptyTitle, { textAlign }]}>{lt('noProvidersFound', language)}</Text></View>}
           renderItem={({ item }) => (
             <TouchableOpacity style={[styles.card, { flexDirection: isArabic ? 'row-reverse' : 'row' }]} onPress={() => onSelected(item.id)} activeOpacity={0.8}>

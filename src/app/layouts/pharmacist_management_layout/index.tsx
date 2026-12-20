@@ -6,11 +6,15 @@ import type { PharmacistAccountStatus, User } from '../../models/auth';
 import FilterPanel from '../../components/filter_panel';
 import { t } from '../../i18n';
 import { useAppState } from '../../state/app_state';
+import { useAuthState } from '../../state/auth_state';
+import { useLazyLayoutCache } from '../../state/layout_cache';
 import { supabase } from '../../../lib/supabase';
 import styles from './styles';
 
 export default function PharmacistManagementLayout({ onBack, onSelected, initialStatus, onStatusChange }: { onBack: () => void; onSelected: (userId: string) => void; initialStatus?: 'all' | PharmacistAccountStatus; onStatusChange?: (status: 'all' | PharmacistAccountStatus) => void }) {
   const { language } = useAppState();
+  const { user } = useAuthState();
+  const accountScope = user ? `${user.role}:${user.id}` : 'anon';
   const [pharmacists, setPharmacists] = useState<User[]>([]);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -21,13 +25,46 @@ export default function PharmacistManagementLayout({ onBack, onSelected, initial
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const requestIdRef = useRef(0);
   const inFlightRef = useRef(false);
   const PAGE_SIZE = 25;
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
+
+  const pharmacistCache = useLazyLayoutCache<User[]>(
+    `admin:pharmacists:query=${encodeURIComponent(debouncedQuery)}:status=${status}:offset=${offset}:size=${PAGE_SIZE}`,
+    async () => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      let request = supabase
+        .from('profiles')
+        .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
+        .eq('role', 'pharmacist')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (status !== 'all') request = request.eq('account_status', status);
+      if (debouncedQuery) {
+        const escaped = debouncedQuery.replace(/([%_])/g, '\\$1');
+        request = request.or(`full_name.ilike.%${escaped}%,email.ilike.%${escaped}%,phone.ilike.%${escaped}%,pharmacy_name.ilike.%${escaped}%`);
+      }
+      const { data, error: queryError } = await request;
+      if (queryError) throw queryError;
+      return (data ?? []).map((profile) => ({
+        id: String(profile.id),
+        fullName: String(profile.full_name ?? ''),
+        email: String(profile.email ?? ''),
+        phone: profile.phone == null ? undefined : String(profile.phone),
+        pharmacyName: profile.pharmacy_name == null ? undefined : String(profile.pharmacy_name),
+        pharmacyAddress: profile.pharmacy_address == null ? undefined : String(profile.pharmacy_address),
+        role: 'pharmacist' as const,
+        createdAt: String(profile.created_at ?? ''),
+        accountStatus: String(profile.account_status) as PharmacistAccountStatus,
+        rejectionReason: profile.rejection_reason == null ? undefined : String(profile.rejection_reason),
+        pharmacyImageUrls: Array.isArray(profile.pharmacy_image_urls) ? profile.pharmacy_image_urls.map(String) : undefined,
+      }));
+    },
+    { scope: accountScope, layoutId: 'admin:pharmacist-list' },
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -36,61 +73,17 @@ export default function PharmacistManagementLayout({ onBack, onSelected, initial
 
   useEffect(() => {
     setOffset(0);
-  }, [debouncedQuery, status, refreshVersion]);
+  }, [debouncedQuery, status]);
 
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      if (inFlightRef.current) return;
-      inFlightRef.current = true;
-      const requestId = ++requestIdRef.current;
-      if (offset === 0) setLoading(true); else setLoadingMore(true);
-      setError(false);
-      try {
-        if (!supabase) throw new Error('Supabase is not configured.');
-        let request = supabase
-          .from('profiles')
-          .select('id,full_name,email,phone,pharmacy_name,pharmacy_address,pharmacy_image_urls,area_id,role,account_status,rejection_reason,created_at')
-          .eq('role', 'pharmacist')
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: true })
-          .range(offset, offset + PAGE_SIZE - 1);
-        if (status !== 'all') request = request.eq('account_status', status);
-        if (debouncedQuery) {
-          const escaped = debouncedQuery.replace(/([%_])/g, '\\$1');
-          request = request.or(`full_name.ilike.%${escaped}%,email.ilike.%${escaped}%,phone.ilike.%${escaped}%,pharmacy_name.ilike.%${escaped}%`);
-        }
-        const { data, error: queryError } = await request;
-        if (queryError) throw queryError;
-        if (!active || requestId !== requestIdRef.current) return;
-        const mapped = (data ?? []).map((profile) => ({
-          id: String(profile.id),
-          fullName: String(profile.full_name ?? ''),
-          email: String(profile.email ?? ''),
-          phone: profile.phone == null ? undefined : String(profile.phone),
-          pharmacyName: profile.pharmacy_name == null ? undefined : String(profile.pharmacy_name),
-          pharmacyAddress: profile.pharmacy_address == null ? undefined : String(profile.pharmacy_address),
-          role: 'pharmacist' as const,
-          createdAt: String(profile.created_at ?? ''),
-          accountStatus: String(profile.account_status) as PharmacistAccountStatus,
-          rejectionReason: profile.rejection_reason == null ? undefined : String(profile.rejection_reason),
-          pharmacyImageUrls: Array.isArray(profile.pharmacy_image_urls) ? profile.pharmacy_image_urls.map(String) : undefined,
-        }));
-        setPharmacists((current) => offset === 0 ? mapped : [...current, ...mapped]);
-        setHasMore(mapped.length === PAGE_SIZE);
-      } catch {
-        if (active && requestId === requestIdRef.current) setError(true);
-      } finally {
-        if (active && requestId === requestIdRef.current) {
-          setLoading(false);
-          setLoadingMore(false);
-          inFlightRef.current = false;
-        }
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [debouncedQuery, status, offset, refreshVersion]);
+    setLoading(pharmacistCache.loading);
+    setLoadingMore(offset > 0 && pharmacistCache.loading);
+    setError(pharmacistCache.error);
+    if (pharmacistCache.data) {
+      setPharmacists((current) => offset === 0 ? pharmacistCache.data ?? [] : [...current, ...((pharmacistCache.data ?? []).filter((item) => !current.some((existing) => existing.id === item.id)))])
+      setHasMore((pharmacistCache.data ?? []).length === PAGE_SIZE);
+    }
+  }, [pharmacistCache.loading, pharmacistCache.error, pharmacistCache.data, offset]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;
@@ -100,7 +93,7 @@ export default function PharmacistManagementLayout({ onBack, onSelected, initial
   const refresh = () => {
     setOffset(0);
     setHasMore(true);
-    setRefreshVersion((value) => value + 1);
+    pharmacistCache.refresh();
   };
 
   const changeStatus = (nextStatus: 'all' | PharmacistAccountStatus) => {

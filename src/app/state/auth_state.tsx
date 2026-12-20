@@ -4,6 +4,7 @@ import type { PasswordChangeInput, ProfileLoadingStatus, ProfileUpdateInput, Reg
 import { ProfileAccountStatusError, ProfileMissingError, ProfileTemporaryError } from '../models/auth';
 import { authService } from '../models/auth_service';
 import { supabase } from '../../lib/supabase';
+import { clearAccountLayoutCache } from './layout_cache';
 
 type AuthStateContextValue = {
   user: User | null;
@@ -213,6 +214,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
     setRejectedLoginNotice(false);
     if (__DEV__) console.log('[DIAG][auth-state] explicit logout called', { at: new Date().toISOString() });
     await authService.logout();
+    if (user) await clearAccountLayoutCache(`${user.role}:${user.id}`);
     setSessionPresent(false);
     setUser(null);
     setProfileStatus('idle');
