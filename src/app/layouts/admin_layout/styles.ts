@@ -11,6 +11,8 @@ export default StyleSheet.create({
   logoutButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   profileButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#208AEF' },
+  notificationBadge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  notificationBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   importButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF4FF' },
   scrollContent: { padding: 16, paddingBottom: 32 },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

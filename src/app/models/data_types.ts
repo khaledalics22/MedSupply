@@ -400,3 +400,80 @@ export interface BulkOfferImportResult {
   unchanged: number;
   rejected: number;
 }
+
+export type NotificationRole = 'admin' | 'pharmacist';
+export type NotificationEntityType = 'pharmacist' | 'order' | 'offer' | string;
+export type NotificationEventType =
+  | 'pharmacist_pending'
+  | 'order_pending'
+  | 'offer_low_stock'
+  | 'offer_out_of_stock'
+  | (string & {});
+export type PushPlatform = 'ios' | 'android' | 'web' | 'other';
+
+export interface NotificationRecord {
+  id: string;
+  eventId: string;
+  eventType: NotificationEventType;
+  audienceRole: NotificationRole;
+  entityType: NotificationEntityType;
+  entityId: string;
+  payload: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPage {
+  notifications: NotificationRecord[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface PushDeviceRegistration {
+  id: string;
+  accountId: string;
+  pushToken: string;
+  platform: PushPlatform;
+  deviceName: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastSeenAt: string | null;
+}
+
+export interface NotificationPresentation {
+  titleKey?: string;
+  messageKey?: string;
+  navigation?: {
+    layout: 'pharmacist' | 'admin' | 'shared';
+    entityType: NotificationEntityType;
+    entityId: string;
+  };
+}
+
+/** Compatibility aliases for the existing deployed Admin foundation. */
+export type AdminNotificationEventType = NotificationEventType;
+export type AdminPushPlatform = PushPlatform;
+export type AdminNotification = NotificationRecord;
+export type AdminNotificationPage = NotificationPage;
+export type AdminPushDeviceRegistration = PushDeviceRegistration;
+
+export type NotificationRealtimeStatus = 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED';
+
+export interface NotificationRealtimeCallbacks {
+  onRecipientChange: (eventType: 'INSERT' | 'UPDATE' | 'DELETE', recipientId: string, record: Record<string, unknown>) => void;
+  onRelatedChange?: (table: 'profiles' | 'orders' | 'product_offers', eventType: 'INSERT' | 'UPDATE' | 'DELETE', record: Record<string, unknown>) => void;
+  onStatus?: (status: NotificationRealtimeStatus) => void;
+}
+
+export interface PushDeviceRegistration {
+  id: string;
+  accountId: string;
+  pushToken: string;
+  platform: PushPlatform;
+  deviceName: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastSeenAt: string | null;
+}

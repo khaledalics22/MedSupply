@@ -7,11 +7,13 @@ import { iocContainer } from '../../models/ioc_container';
 import type { Factory } from '../../models/data_types';
 import { t, type LanguageCode } from '../../i18n';
 import styles from './styles';
+import { useAppState } from '../../state/app_state';
 
 const PAGE_SIZE = 25;
 
 export default function ManufacturersLayout({ language, onBack, onManufacturerSelected }: { language: LanguageCode; onBack: () => void; onManufacturerSelected: (manufacturerId: string) => void }) {
   const database = iocContainer.getDatabase();
+  const { offerInvalidationVersion } = useAppState();
   const [manufacturers, setManufacturers] = useState<Factory[]>([]);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -61,7 +63,7 @@ export default function ManufacturersLayout({ language, onBack, onManufacturerSe
     };
     void load();
     return () => { active = false; };
-  }, [database, debouncedQuery, offset, refreshVersion]);
+  }, [database, debouncedQuery, offset, refreshVersion, offerInvalidationVersion]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;

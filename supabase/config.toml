@@ -1,0 +1,2 @@
+[functions.process_push_outbox]
+verify_jwt = false

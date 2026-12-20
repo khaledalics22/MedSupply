@@ -28,6 +28,15 @@ import type {
   ManufacturerPage,
   BulkOfferImportRow,
   BulkOfferImportResult,
+  AdminNotification,
+  AdminNotificationPage,
+  AdminPushDeviceRegistration,
+  AdminPushPlatform,
+  NotificationRecord,
+  NotificationPage,
+  PushDeviceRegistration,
+  PushPlatform,
+  NotificationRealtimeCallbacks,
 } from './data_types';
 import { ProducerType } from './data_types';
 import { calculatePharmacistPrice } from './database';
@@ -1589,6 +1598,204 @@ export class SupabaseProviderDatabase {
         : Number(row.pharmacist_price),
       stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
       isAvailable: Boolean(row.is_available),
+    };
+  }
+
+  async getAdminNotifications(offset = 0, pageSize = 25): Promise<AdminNotificationPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('list_admin_notifications', {
+      p_offset: offset,
+      p_limit: pageSize,
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    const notifications: AdminNotification[] = rows.map((row: any) => ({
+      id: String(row.notification_id),
+      eventId: String(row.event_id),
+      eventType: row.event_type,
+      audienceRole: 'admin',
+      entityType: row.entity_type,
+      entityId: String(row.entity_id),
+      payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
+      readAt: row.read_at == null ? null : String(row.read_at),
+      createdAt: String(row.created_at),
+    }));
+    return {
+      notifications,
+      nextOffset: offset + notifications.length,
+      hasMore: notifications.length === pageSize,
+    };
+  }
+
+  async markAdminNotificationRead(notificationId: string): Promise<boolean> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('mark_admin_notification_read', {
+      p_notification_id: notificationId,
+    });
+    if (error) throw error;
+    return data === true;
+  }
+
+  async registerAdminPushDevice(pushToken: string, platform: AdminPushPlatform, deviceName?: string): Promise<AdminPushDeviceRegistration> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('register_admin_push_device', {
+      p_push_token: pushToken,
+      p_platform: platform,
+      p_device_name: deviceName ?? null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('Supabase did not return the registered push device.');
+    const row: any = data;
+    return {
+      id: String(row.id),
+      accountId: String(row.account_id),
+      pushToken: String(row.push_token),
+      platform: row.platform,
+      deviceName: row.device_name == null ? null : String(row.device_name),
+      isActive: Boolean(row.is_active),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      lastSeenAt: row.last_seen_at == null ? null : String(row.last_seen_at),
+    };
+  }
+
+  async deactivateAdminPushDevice(deviceId: string): Promise<boolean> {
+    return this.deactivatePushDevice(deviceId);
+  }
+
+  async registerPushDevice(pushToken: string, platform: PushPlatform, deviceName?: string): Promise<PushDeviceRegistration> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('register_push_device', {
+      p_push_token: pushToken,
+      p_platform: platform,
+      p_device_name: deviceName ?? null,
+    });
+    if (error) throw error;
+    if (!data) throw new Error('Supabase did not return the registered push device.');
+    const row: any = data;
+    return {
+      id: String(row.id),
+      accountId: String(row.account_id),
+      pushToken: String(row.push_token),
+      platform: row.platform,
+      deviceName: row.device_name == null ? null : String(row.device_name),
+      isActive: Boolean(row.is_active),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      lastSeenAt: row.last_seen_at == null ? null : String(row.last_seen_at),
+    };
+  }
+
+  async deactivatePushDevice(deviceId: string): Promise<boolean> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('deactivate_push_device', {
+      p_device_id: deviceId,
+    });
+    if (error) throw error;
+    return data === true;
+  }
+
+  async getNotifications(_role: 'admin' | 'pharmacist', offset = 0, pageSize = 25): Promise<NotificationPage> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('list_notifications', {
+      p_offset: offset,
+      p_limit: pageSize,
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    const notifications: NotificationRecord[] = rows.map((row: any) => ({
+      id: String(row.notification_id),
+      eventId: String(row.event_id),
+      eventType: String(row.event_type),
+      audienceRole: row.audience_role === 'pharmacist' ? 'pharmacist' : 'admin',
+      entityType: row.entity_type == null ? 'unknown' : String(row.entity_type),
+      entityId: String(row.entity_id),
+      payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
+      readAt: row.read_at == null ? null : String(row.read_at),
+      createdAt: String(row.created_at),
+    }));
+    return {
+      notifications,
+      nextOffset: offset + notifications.length,
+      hasMore: notifications.length === pageSize,
+    };
+  }
+
+  async markNotificationRead(notificationId: string): Promise<boolean> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('mark_notification_read', {
+      p_notification_id: notificationId,
+    });
+    if (error) throw error;
+    return data === true;
+  }
+
+  async countUnreadNotifications(): Promise<number> {
+    const client = supabase;
+    if (!client) throw new Error('Supabase is not configured.');
+    const { data, error } = await client.rpc('count_unread_notifications');
+    if (error) throw error;
+    const count = typeof data === 'number' ? data : Number(data ?? 0);
+    return Number.isFinite(count) ? count : 0;
+  }
+
+  subscribeNotifications(recipientId: string, role: 'admin' | 'pharmacist', callbacks: NotificationRealtimeCallbacks): () => void {
+    const client = supabase;
+    if (!client) {
+      callbacks.onStatus?.('CHANNEL_ERROR');
+      return () => undefined;
+    }
+
+    const channel = client.channel(`shared-notifications:${role}:${recipientId}`);
+    channel.on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'admin_notification_recipients',
+      filter: `recipient_id=eq.${recipientId}`,
+    }, (payload: any) => {
+      const eventType = payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE';
+      const record = (payload.new ?? payload.old ?? {}) as Record<string, unknown>;
+      callbacks.onRecipientChange(eventType, recipientId, record);
+    });
+
+    if (role === 'admin') {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload: any) => {
+        callbacks.onRelatedChange?.('profiles', payload.eventType, (payload.new ?? payload.old ?? {}) as Record<string, unknown>);
+      });
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload: any) => {
+        callbacks.onRelatedChange?.('orders', payload.eventType, (payload.new ?? payload.old ?? {}) as Record<string, unknown>);
+      });
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'product_offers' }, (payload: any) => {
+        callbacks.onRelatedChange?.('product_offers', payload.eventType, (payload.new ?? payload.old ?? {}) as Record<string, unknown>);
+      });
+    } else {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${recipientId}` }, (payload: any) => {
+        callbacks.onRelatedChange?.('profiles', payload.eventType, (payload.new ?? payload.old ?? {}) as Record<string, unknown>);
+      });
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `pharmacist_id=eq.${recipientId}` }, (payload: any) => {
+        callbacks.onRelatedChange?.('orders', payload.eventType, (payload.new ?? payload.old ?? {}) as Record<string, unknown>);
+      });
+    }
+
+    channel.subscribe((status) => {
+      const normalized = status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED'
+        ? status
+        : 'CHANNEL_ERROR';
+      callbacks.onStatus?.(normalized);
+    });
+
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      void client.removeChannel(channel);
     };
   }
 }

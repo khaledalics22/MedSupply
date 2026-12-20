@@ -27,7 +27,7 @@ export default function BestPricesLayout({
   onProductSelected?: (productId: string) => void;
 }) {
   const database = iocContainer.getDatabase();
-  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct } = useAppState();
+  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct, offerInvalidationVersion } = useAppState();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [cards, setCards] = useState<BestPriceCard[]>([]);
@@ -89,7 +89,7 @@ export default function BestPricesLayout({
     };
     void load();
     return () => { active = false; };
-  }, [database, debouncedQuery, offset, refreshVersion, language]);
+  }, [database, debouncedQuery, offset, refreshVersion, language, offerInvalidationVersion]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;

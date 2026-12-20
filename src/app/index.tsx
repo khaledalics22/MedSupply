@@ -131,7 +131,15 @@ function AppContent() {
   };
 
   const renderContent = () => {
-    if (showNotifications) return <NotificationsLayout language={language} onBack={() => setShowNotifications(false)} />;
+    if (showNotifications) return <NotificationsLayout
+      language={language}
+      role="pharmacist"
+      onBack={() => setShowNotifications(false)}
+      onNavigate={(destination) => {
+        setShowNotifications(false);
+        if (destination.entityType === 'order') setTab('orders');
+      }}
+    />;
 
     if (showCheckout) {
       return <CheckoutLayout language={language} onBack={() => setShowCheckout(false)} onComplete={() => { setShowCheckout(false); setTab('home'); }} />;
@@ -355,11 +363,11 @@ function RoleBasedApp() {
 }
 
 function AdminApp() {
-  const { language, setActiveLayout } = useAppState();
+  const { language, setActiveLayout, unreadNotifications } = useAppState();
   const { user } = useAuthState();
   const accountScope = user ? `${user.role}:${user.id}` : 'anon';
 
-  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'offer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'admin-product-detail' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile'>('dashboard');
+  const [screen, setScreen] = useState<'dashboard' | 'store-list' | 'store-form' | 'store-detail' | 'manufacturer-list' | 'manufacturer-form' | 'manufacturer-detail' | 'provider-management' | 'provider-form' | 'provider-details' | 'offer-form' | 'offer-excel-import' | 'offer-detail' | 'provider-product-form' | 'admin-orders' | 'admin-order-detail' | 'admin-offers' | 'product-overview' | 'admin-product-detail' | 'pharmacist-list' | 'pharmacist-detail' | 'admin-profile' | 'notifications'>('dashboard');
   const [adminOffersRefreshVersion, setAdminOffersRefreshVersion] = useState(0);
   const [selectedProductCatalogId, setSelectedProductCatalogId] = useState<string | null>(null);
   const [selectedOfferProviderId, setSelectedOfferProviderId] = useState<string | null>(null);
@@ -407,6 +415,7 @@ function AdminApp() {
 
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'dashboard') return true;
+      if (screen === 'notifications') { setScreen('dashboard'); return true; }
       if (screen === 'provider-management') { setScreen('dashboard'); return true; }
       if (screen === 'provider-details') { setScreen(providerDetailsOrigin === 'offers' ? 'admin-offers' : 'provider-management'); return true; }
       if (screen === 'provider-form') { setScreen(editingProviderId ? 'provider-details' : 'provider-management'); return true; }
@@ -567,6 +576,27 @@ function AdminApp() {
     return <PharmacistDetailLayout pharmacistId={selectedPharmacistId} onBack={() => setScreen('pharmacist-list')} />;
   }
 
+  if (screen === 'notifications') {
+    return <NotificationsLayout
+      language={language}
+      role="admin"
+      onBack={() => setScreen('dashboard')}
+      onNavigate={(destination) => {
+        if (destination.entityType === 'pharmacist') {
+          setSelectedPharmacistId(destination.entityId);
+          setScreen('pharmacist-detail');
+        } else if (destination.entityType === 'order') {
+          setSelectedOrderId(destination.entityId);
+          setScreen('admin-order-detail');
+        } else if (destination.entityType === 'offer') {
+          setSelectedProviderId(destination.entityId);
+          setProviderDetailsOrigin('offers');
+          setScreen('provider-details');
+        }
+      }}
+    />;
+  }
+
   if (screen === 'admin-profile') {
     return <ProfileLayout language={language} mode="admin" onBack={() => setScreen('dashboard')} />;
   }
@@ -586,6 +616,8 @@ function AdminApp() {
     onOffers={() => setScreen('admin-offers')}
     onImportFromExcel={() => { setExcelImportOrigin('dashboard'); setExcelImportProviderId(undefined); setScreen('offer-excel-import'); }}
     onOrderSelected={(orderId) => { setSelectedOrderId(orderId); setScreen('admin-order-detail'); }}
+    onNotifications={() => setScreen('notifications')}
+    unreadNotifications={unreadNotifications}
     />;
 }
 

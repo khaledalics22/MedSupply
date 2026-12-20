@@ -27,6 +27,16 @@ import {
   type BulkOfferImportRow,
   type BulkOfferImportResult,
   type SearchOffer,
+  type AdminNotification,
+  type AdminNotificationPage,
+  type AdminPushDeviceRegistration,
+  type AdminPushPlatform,
+  type NotificationRecord,
+  type NotificationPage,
+  type PushDeviceRegistration,
+  type PushPlatform,
+  type NotificationRole,
+  type NotificationRealtimeCallbacks,
 } from './data_types';
 
 export type StockStatusName = 'available' | 'low_stock' | 'out_of_stock';
@@ -147,6 +157,18 @@ export abstract class Database {
   abstract getEligibleManufacturerPageAsync(search: string, offset?: number, pageSize?: number): Promise<ManufacturerPage>;
   abstract bulkUpsertProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult>;
   abstract bulkReplaceProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult>;
+  abstract getAdminNotificationsAsync(offset: number, pageSize?: number): Promise<AdminNotificationPage>;
+  abstract markAdminNotificationReadAsync(notificationId: string): Promise<boolean>;
+  abstract registerAdminPushDeviceAsync(pushToken: string, platform: AdminPushPlatform, deviceName?: string): Promise<AdminPushDeviceRegistration>;
+  abstract deactivateAdminPushDeviceAsync(deviceId: string): Promise<boolean>;
+
+  abstract getNotificationsAsync(role: NotificationRole, offset: number, pageSize?: number): Promise<NotificationPage>;
+  abstract markNotificationReadAsync(notificationId: string): Promise<boolean>;
+  abstract registerPushDeviceAsync(pushToken: string, platform: PushPlatform, deviceName?: string): Promise<PushDeviceRegistration>;
+  abstract deactivatePushDeviceAsync(deviceId: string): Promise<boolean>;
+
+  abstract countUnreadNotificationsAsync(): Promise<number>;
+  abstract subscribeNotifications(recipientId: string, role: NotificationRole, callbacks: NotificationRealtimeCallbacks): () => void;
 }
 
 export class MockDatabase extends Database {
@@ -473,61 +495,14 @@ export class MockDatabase extends Database {
   bulkReplaceProviderOffers(providerId: string, offers: BulkOfferImportRow[]): Promise<BulkOfferImportResult> {
     throw new Error('Mock bulk replace is unavailable. Use Supabase bulk_replace_provider_offers in production.');
   }
-
-  validateOrderStock(lines: OrderLineSnapshot[]): string[] {
-    const errors: string[] = [];
-    const productQuantities: { [key: string]: number } = {};
-
-    lines.forEach((line) => {
-      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-        errors.push(`Invalid quantity for ${line.sellerName} — ${line.productName}`);
-        return;
-      }
-      productQuantities[line.productId] = (productQuantities[line.productId] || 0) + line.quantity;
-    });
-
-    for (const [productId, quantity] of Object.entries(productQuantities)) {
-      const product = this.getProductById(productId);
-      if (!product) {
-        errors.push(`Product not found: ${productId}`);
-        continue;
-      }
-      if (!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0)) {
-        errors.push(`${productId}: product is unavailable or out of stock`);
-        continue;
-      }
-      if (product.sellerType === ProducerType.Store && this.getStoreById(product.sellerId)?.status !== 'active') {
-        errors.push(`${productId}: store provider is inactive`);
-      }
-      if (product.sellerType === ProducerType.Manufacturer && this.getFactoryById(product.sellerId)?.status !== 'active') {
-        errors.push(`${productId}: manufacturer provider is inactive`);
-      }
-      if (product.stockQuantity !== null && product.stockQuantity < quantity) {
-        errors.push(`${productId}: requested ${quantity}, available ${product.stockQuantity}`);
-      }
-    }
-
-    return errors;
+  async getAdminNotificationsAsync(_offset: number, _pageSize = 25): Promise<AdminNotificationPage> {
+    return { notifications: [], nextOffset: 0, hasMore: false };
   }
-
-  approveAndDeductOrderStock(lines: OrderLineSnapshot[]): { success: boolean; errors: string[] } {
-    const errors = this.validateOrderStock(lines);
-    if (errors.length > 0) return { success: false, errors };
-
-    const quantities: { [productId: string]: number } = {};
-    lines.forEach((line) => { quantities[line.productId] = (quantities[line.productId] || 0) + line.quantity; });
-
-    for (const [productId, quantity] of Object.entries(quantities)) {
-      const product = this.getProductById(productId);
-      if (!product || !Number.isInteger(quantity) || quantity <= 0 || (product.stockQuantity !== null && product.stockQuantity < quantity)) {
-        return { success: false, errors: [`Atomic stock validation failed for ${productId}`] };
-      }
-    }
-
-    for (const [productId, quantity] of Object.entries(quantities)) this.deductProductStock(productId, quantity);
-    return { success: true, errors: [] };
+  async markAdminNotificationReadAsync(_notificationId: string): Promise<boolean> { return false; }
+  async registerAdminPushDeviceAsync(_pushToken: string, _platform: AdminPushPlatform, _deviceName?: string): Promise<AdminPushDeviceRegistration> {
+    throw new Error('Mock push-device registration is unavailable. Use Supabase register_admin_push_device in production.');
   }
-
+  async deactivateAdminPushDeviceAsync(_deviceId: string): Promise<boolean> { return false; }
   // Async provider-product methods
   async getProductsByStoreAsync(storeId: string): Promise<Product[]> { return this.getProductsByStore(storeId); }
   async getProductsByManufacturerAsync(manufacturerId: string): Promise<Product[]> { return this.getProductsByManufacturer(manufacturerId); }
@@ -653,4 +628,65 @@ export class MockDatabase extends Database {
   async getAdminOfferByProviderProductAsync(providerId: string, productId: string): Promise<SearchOffer | undefined> {
     return undefined;
   }
+
+  validateOrderStock(lines: OrderLineSnapshot[]): string[] {
+    const errors: string[] = [];
+    const productQuantities: { [key: string]: number } = {};
+
+    lines.forEach((line) => {
+      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
+        errors.push(`Invalid quantity for ${line.sellerName} — ${line.productName}`);
+        return;
+      }
+      productQuantities[line.productId] = (productQuantities[line.productId] || 0) + line.quantity;
+    });
+
+    for (const [productId, quantity] of Object.entries(productQuantities)) {
+      const product = this.getProductById(productId);
+      if (!product) {
+        errors.push(`Product not found: ${productId}`);
+        continue;
+      }
+      if (!product.isAvailable || (product.stockQuantity !== null && product.stockQuantity <= 0)) {
+        errors.push(`${productId}: product is unavailable or out of stock`);
+        continue;
+      }
+      if (product.sellerType === ProducerType.Store && this.getStoreById(product.sellerId)?.status !== 'active') {
+        errors.push(`${productId}: store provider is inactive`);
+      }
+      if (product.sellerType === ProducerType.Manufacturer && this.getFactoryById(product.sellerId)?.status !== 'active') {
+        errors.push(`${productId}: manufacturer provider is inactive`);
+      }
+      if (product.stockQuantity !== null && product.stockQuantity < quantity) {
+        errors.push(`${productId}: requested ${quantity}, available ${product.stockQuantity}`);
+      }
+    }
+
+    return errors;
+  }
+
+  approveAndDeductOrderStock(lines: OrderLineSnapshot[]): { success: boolean; errors: string[] } {
+    const errors = this.validateOrderStock(lines);
+    if (errors.length > 0) return { success: false, errors };
+
+    const quantities: { [productId: string]: number } = {};
+    lines.forEach((line) => { quantities[line.productId] = (quantities[line.productId] || 0) + line.quantity; });
+
+    for (const [productId, quantity] of Object.entries(quantities)) {
+      const product = this.getProductById(productId);
+      if (!product || !Number.isInteger(quantity) || quantity <= 0 || (product.stockQuantity !== null && product.stockQuantity < quantity)) {
+        return { success: false, errors: [`Atomic stock validation failed for ${productId}`] };
+      }
+    }
+
+    for (const [productId, quantity] of Object.entries(quantities)) this.deductProductStock(productId, quantity);
+    return { success: true, errors: [] };
+  }
+
+  async getNotificationsAsync(_role: NotificationRole, _offset: number, _pageSize = 25): Promise<NotificationPage> { return { notifications: [], nextOffset: 0, hasMore: false }; }
+  async markNotificationReadAsync(_notificationId: string): Promise<boolean> { return false; }
+  async registerPushDeviceAsync(_pushToken: string, _platform: PushPlatform, _deviceName?: string): Promise<PushDeviceRegistration> { throw new Error('Mock push-device registration is unavailable. Use Supabase register_push_device in production.'); }
+  async deactivatePushDeviceAsync(_deviceId: string): Promise<boolean> { return false; }
+  async countUnreadNotificationsAsync(): Promise<number> { return 0; }
+  subscribeNotifications(_recipientId: string, _role: NotificationRole, _callbacks: NotificationRealtimeCallbacks): () => void { return () => undefined; }
 }

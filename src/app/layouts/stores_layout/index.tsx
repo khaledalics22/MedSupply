@@ -6,12 +6,14 @@ import SearchBar from '../../components/search_bar';
 import { iocContainer } from '../../models/ioc_container';
 import type { Store } from '../../models/data_types';
 import { t, type LanguageCode } from '../../i18n';
+import { useAppState } from '../../state/app_state';
 import styles from './styles';
 
 const PAGE_SIZE = 25;
 
 export default function StoresLayout({ language, onBack, onStoreSelected }: { language: LanguageCode; onBack: () => void; onStoreSelected: (storeId: string) => void }) {
   const database = iocContainer.getDatabase();
+  const { offerInvalidationVersion } = useAppState();
   const [stores, setStores] = useState<Store[]>([]);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -61,7 +63,7 @@ export default function StoresLayout({ language, onBack, onStoreSelected }: { la
     };
     void load();
     return () => { active = false; };
-  }, [database, debouncedQuery, offset, refreshVersion]);
+  }, [database, debouncedQuery, offset, refreshVersion, offerInvalidationVersion]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;

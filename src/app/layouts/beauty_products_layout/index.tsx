@@ -36,7 +36,7 @@ const findCosmeticsCategory = (categories: import('../../models/data_types').Spe
 
 export default function BeautyProductsLayout({ language, onBack, onProductSelected }: { language: LanguageCode; onBack: () => void; onProductSelected: (productId: string) => void }) {
   const database = iocContainer.getDatabase();
-  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct } = useAppState();
+  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct, offerInvalidationVersion } = useAppState();
   const [offers, setOffers] = useState<SearchOffer[]>([]);
   const [cosmeticsCategory, setCosmeticsCategory] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
@@ -77,7 +77,7 @@ export default function BeautyProductsLayout({ language, onBack, onProductSelect
     };
     void resolveCategory();
     return () => { active = false; };
-  }, [database, refreshVersion]);
+  }, [database, refreshVersion, offerInvalidationVersion]);
 
   useEffect(() => {
     if (!cosmeticsCategory) return;
@@ -108,7 +108,7 @@ export default function BeautyProductsLayout({ language, onBack, onProductSelect
     };
     void load();
     return () => { active = false; };
-  }, [database, cosmeticsCategory, offset, refreshVersion]);
+  }, [database, cosmeticsCategory, offset, refreshVersion, offerInvalidationVersion]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;

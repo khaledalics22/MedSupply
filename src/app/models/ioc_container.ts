@@ -138,6 +138,36 @@ class ProviderAwareDatabase extends Database {
   getAdminOfferByProviderProductAsync(providerId: string, productId: string) {
     return this.supabaseProviders.getAdminOfferByProviderProduct(providerId, productId);
   }
+  getAdminNotificationsAsync(offset: number, pageSize = 25) {
+    return this.supabaseProviders.getAdminNotifications(offset, pageSize);
+  }
+  markAdminNotificationReadAsync(notificationId: string) {
+    return this.supabaseProviders.markAdminNotificationRead(notificationId);
+  }
+  registerAdminPushDeviceAsync(pushToken: string, platform: import('../models/data_types').AdminPushPlatform, deviceName?: string) {
+    return this.supabaseProviders.registerAdminPushDevice(pushToken, platform, deviceName);
+  }
+  deactivateAdminPushDeviceAsync(deviceId: string) {
+    return this.supabaseProviders.deactivateAdminPushDevice(deviceId);
+  }
+  countUnreadNotificationsAsync() {
+    return this.supabaseProviders.countUnreadNotifications();
+  }
+  subscribeNotifications(recipientId: string, role: 'admin' | 'pharmacist', callbacks: import('../models/data_types').NotificationRealtimeCallbacks) {
+    return this.supabaseProviders.subscribeNotifications(recipientId, role, callbacks);
+  }
+  getNotificationsAsync(role: 'admin' | 'pharmacist', offset: number, pageSize = 25) {
+    return this.supabaseProviders.getNotifications(role, offset, pageSize);
+  }
+  markNotificationReadAsync(notificationId: string) {
+    return this.supabaseProviders.markNotificationRead(notificationId);
+  }
+  registerPushDeviceAsync(pushToken: string, platform: import('../models/data_types').PushPlatform, deviceName?: string) {
+    return this.supabaseProviders.registerPushDevice(pushToken, platform, deviceName);
+  }
+  deactivatePushDeviceAsync(deviceId: string) {
+    return this.supabaseProviders.deactivatePushDevice(deviceId);
+  }
 }
 
 export const iocContainer = IoCContainer.getInstance();

@@ -42,3 +42,6 @@ example
 # generated native folders
 /ios
 /android
+medsupply-78d17-firebase-adminsdk-fbsvc-9db00aca4f.json
+
+supabase/.temp/

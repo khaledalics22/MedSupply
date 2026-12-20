@@ -5,11 +5,22 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 
 import { defaultLanguage, t, type LanguageCode } from '../i18n';
 import { iocContainer } from '../models/ioc_container';
-import type { CartItem, CheckoutValidationIssue, Order, OrderLineSnapshot } from '../models/data_types';
+import type { CartItem, CheckoutValidationIssue, Order, OrderLineSnapshot, NotificationRecord } from '../models/data_types';
 import { useAuthState } from './auth_state';
-import { invalidateLayoutCache, invalidateLayoutCachePrefix, revalidateActiveLayout } from './layout_cache';
+import { invalidateLayoutCache, invalidateLayoutCachePrefix, revalidateActiveLayout, readLayoutCache, writeLayoutCache, clearLayoutCachePrefix } from './layout_cache';
+import { configureForegroundNotifications, deactivatePushNotificationsForAccount, registerPushNotificationsForAccount, subscribePushTokenChanges } from '../services/push_notifications';
 
-export type NotificationItem = { id: string; title: string; message: string; read: boolean; createdAt: string };
+export type NotificationItem = NotificationRecord;
+
+function generateRequestKey(): string {
+  const cryptoApi = globalThis as typeof globalThis & { crypto?: { randomUUID?: () => string } };
+  if (cryptoApi.crypto?.randomUUID) return cryptoApi.crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
 
 type AppStateContextValue = {
   language: LanguageCode;
@@ -22,8 +33,19 @@ type AppStateContextValue = {
   cartTotal: number;
   cartCount: number;
   notifications: NotificationItem[];
+  notificationsLoading: boolean;
+  notificationsLoadingMore: boolean;
+  notificationsError: string;
+  notificationsHasMore: boolean;
   unreadNotifications: number;
-  markNotificationRead: (id: string) => void;
+  unreadNotificationsLoading: boolean;
+  unreadNotificationsError: string;
+  offerInvalidationVersion: number;
+  orderInvalidationVersion: number;
+  refreshUnreadNotifications: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  loadMoreNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
   orders: Order[];
   ordersLoading: boolean;
   ordersError: string;
@@ -50,30 +72,41 @@ type AppStateContextValue = {
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
 
-const initialNotifications: NotificationItem[] = [
-  { id: 'n-1', title: 'Flash Sale', message: 'Save up to 30% on selected medicines today.', read: false, createdAt: '2h ago' },
-  { id: 'n-2', title: 'Order update', message: 'Your delivery from CityCare Pharmacy is on the way.', read: true, createdAt: '1d ago' },
-  { id: 'n-3', title: 'New offer', message: 'Wellness Hub added a discount on vitamins.', read: false, createdAt: '2d ago' },
-];
-
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const { user } = useAuthState();
   const [language, setLanguageState] = useState<LanguageCode>(defaultLanguage);
   const [cart, setCart] = useState<CartItem[]>([]);
   const cartRef = useRef<CartItem[]>([]);
-  const cartMutationQueue = useRef(Promise.resolve());
+  const cartMutationQueue = useRef( Promise.resolve());
   const cartMutationPending = useRef(0);
   const [cartMutating, setCartMutating] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsLoadingMore, setNotificationsLoadingMore] = useState(false);
+  const [notificationsError, setNotificationsError] = useState('');
+  const [notificationsHasMore, setNotificationsHasMore] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadNotificationsLoading, setUnreadNotificationsLoading] = useState(false);
+  const [unreadNotificationsError, setUnreadNotificationsError] = useState('');
   const [favoriteStores, setFavoriteStores] = useState<string[]>(['store-1']);
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
   const [favoriteProducts, setFavoriteProducts] = useState<string[]>([]);
   const [activeLayout, setActiveLayout] = useState('dashboard');
+  const [offerInvalidationVersion, setOfferInvalidationVersion] = useState(0);
+  const [orderInvalidationVersion, setOrderInvalidationVersion] = useState(0);
+  const notificationOffsetRef = useRef(0);
+  const notificationLoadingRef = useRef(false);
+  const notificationGenerationRef = useRef(0);
+  const notificationCacheScope = user?.id && user?.role ? `${user.role}:${user.id}` : 'anon';
+  const pushAccountScopeRef = useRef<string | null>(null);
+  const pushUserRef = useRef<{ id: string; role: 'admin' | 'pharmacist' } | null>(null);
 
   const orderRequestKeyRef = useRef<string | null>(null);
   const orderRequestFingerprintRef = useRef<string | null>(null);
+
+  const unreadCountInFlightRef = useRef(false);
 
   const enqueueCartMutation = <T,>(operation: () => Promise<T> | T): Promise<T> => {
     cartMutationPending.current += 1;
@@ -298,8 +331,83 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  const markNotificationRead = (id: string) => {
-    setNotifications((previous) => previous.map((notification) => notification.id === id ? { ...notification, read: true } : notification));
+  const refreshNotifications = async () => {
+    if (!user?.role || !user?.id) {
+      setNotifications([]);
+      notificationOffsetRef.current = 0;
+      setNotificationsHasMore(false);
+      return;
+    }
+    if (notificationLoadingRef.current) return;
+    notificationLoadingRef.current = true;
+    const generation = ++notificationGenerationRef.current;
+    setNotificationsLoading(true);
+    setNotificationsError('');
+
+    const cacheKey = `${notificationCacheScope}:notifications:first:25`;
+    const cached = await readLayoutCache<NotificationItem[]>(cacheKey);
+    if (generation === notificationGenerationRef.current && cached?.data) {
+      setNotifications(cached.data);
+      setNotificationsLoading(false);
+    }
+
+    try {
+      const page = await iocContainer.getDatabase().getNotificationsAsync(user.role, 0, 25);
+      if (generation !== notificationGenerationRef.current) return;
+      notificationOffsetRef.current = page.nextOffset;
+      setNotifications(page.notifications);
+      setNotificationsHasMore(page.hasMore);
+      await writeLayoutCache(cacheKey, page.notifications);
+    } catch (error) {
+      if (generation === notificationGenerationRef.current) {
+        setNotificationsError(error instanceof Error ? error.message : 'Unable to load notifications');
+      }
+    } finally {
+      notificationLoadingRef.current = false;
+      if (generation === notificationGenerationRef.current) setNotificationsLoading(false);
+    }
+  };
+
+  const loadMoreNotifications = async () => {
+    if (!user?.role || !notificationsHasMore || notificationsLoadingMore || notificationLoadingRef.current) return;
+    setNotificationsLoadingMore(true);
+    const offset = notificationOffsetRef.current;
+    try {
+      const page = await iocContainer.getDatabase().getNotificationsAsync(user.role, offset, 25);
+      setNotifications((previous) => {
+        const seen = new Set(previous.map((item) => item.id));
+        const merged = [...previous, ...page.notifications.filter((item) => !seen.has(item.id))];
+        void writeLayoutCache(`${notificationCacheScope}:notifications:page:${offset}`, merged);
+        return merged;
+      });
+      notificationOffsetRef.current = page.nextOffset;
+      setNotificationsHasMore(page.hasMore);
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : 'Unable to load more notifications');
+    } finally {
+      setNotificationsLoadingMore(false);
+    }
+  };
+
+  const markNotificationRead = async (id: string) => {
+    const existing = notifications.find((notification) => notification.id === id);
+    if (!existing || existing.readAt) return;
+    const success = await iocContainer.getDatabase().markNotificationReadAsync(id);
+    if (!success) throw new Error('Unable to mark notification as read');
+    setNotifications((previous) => {
+      const updated = previous.map((notification) => notification.id === id
+        ? { ...notification, readAt: new Date().toISOString() }
+        : notification);
+      void writeLayoutCache(`${notificationCacheScope}:notifications:first:25`, updated);
+      return updated;
+    });
+    invalidateLayoutCache(`${notificationCacheScope}:notifications:first:25`);
+    setUnreadNotifications((previous) => {
+      const next = Math.max(0, previous - 1);
+      void writeLayoutCache(`${notificationCacheScope}:notifications:unread`, next);
+      return next;
+    });
+    await refreshUnreadNotifications();
   };
 
   const toggleFavoriteStore = (storeId: string) => {
@@ -509,11 +617,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const networkWasConnectedRef = useRef<boolean | null>(null);
   lifecycleLayoutRef.current = activeLayout;
   lifecycleScopeRef.current = user ? `${user.role}:${user.id}` : 'anon';
+  pushUserRef.current = user ? { id: user.id, role: user.role } : null;
 
   useEffect(() => {
     const appSubscription = RNAppState.addEventListener('change', (next) => {
       if (next === 'active') {
         revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+        void refreshNotifications();
+        void refreshUnreadNotifications();
+        const currentPush = pushUserRef.current;
+        if (currentPush) void registerPushNotificationsForAccount(currentPush.id, currentPush.role);
       }
     });
 
@@ -532,6 +645,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
       if (!previous && connected) {
         revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+        void refreshNotifications();
+        void refreshUnreadNotifications();
+        const currentPush = pushUserRef.current;
+        if (currentPush) void registerPushNotificationsForAccount(currentPush.id, currentPush.role);
       }
       networkWasConnectedRef.current = connected;
     });
@@ -542,6 +659,145 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       networkSubscription();
     };
   }, []);
+
+  useEffect(() => {
+    notificationOffsetRef.current = 0;
+    notificationGenerationRef.current += 1;
+    if (!user?.id) {
+      setNotifications([]);
+      setUnreadNotifications(0);
+      setNotificationsHasMore(false);
+      setNotificationsError('');
+      setNotificationsLoading(false);
+      return;
+    }
+
+    void refreshNotifications();
+    void refreshUnreadNotifications();
+
+    const unsubscribe = iocContainer.getDatabase().subscribeNotifications(
+      user.id,
+      user.role,
+      {
+        onRecipientChange: () => {
+          void refreshNotifications();
+          void refreshUnreadNotifications();
+          invalidateLayoutCache(`${notificationCacheScope}:notifications:first:25`);
+          if (user.role === 'pharmacist') {
+            setOfferInvalidationVersion((previous) => previous + 1);
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          }
+        },
+        onRelatedChange: (table) => {
+          const scope = `${user.role}:${user.id}`;
+          if (user.role === 'pharmacist') {
+            if (table === 'orders') {
+              setOrderInvalidationVersion((previous) => previous + 1);
+              void iocContainer.getDatabase().getOwnOrdersAsync(user.id).then((result) => {
+                setOrders(result);
+                setOrdersLoading(false);
+                setOrdersError('');
+              }).catch((error) => {
+                setOrdersError(error instanceof Error ? error.message : 'Unable to refresh orders');
+                setOrdersLoading(false);
+              });
+            }
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          } else if (table === 'profiles') {
+            clearLayoutCachePrefix('admin:pharmacists:', scope);
+            clearLayoutCachePrefix('admin:pharmacist-detail:', scope);
+            clearLayoutCachePrefix('admin:dashboard:', scope);
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          } else if (table === 'orders') {
+            clearLayoutCachePrefix('admin:orders:', scope);
+            clearLayoutCachePrefix('admin:order-detail:', scope);
+            clearLayoutCachePrefix('admin:dashboard:', scope);
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          } else if (table === 'product_offers') {
+            clearLayoutCachePrefix('admin:offers:', scope);
+            clearLayoutCachePrefix('admin:offer-detail:', scope);
+            clearLayoutCachePrefix('admin:provider-detail:', scope);
+            clearLayoutCachePrefix('admin:products:', scope);
+            clearLayoutCachePrefix('admin:dashboard:', scope);
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          }
+        },
+        onStatus: (status) => {
+          if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            void refreshNotifications();
+            void refreshUnreadNotifications();
+            revalidateActiveLayout(lifecycleLayoutRef.current, lifecycleScopeRef.current);
+          }
+        },
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    configureForegroundNotifications();
+    const subscription = subscribePushTokenChanges(() => {
+      const current = pushUserRef.current;
+      if (current) void registerPushNotificationsForAccount(current.id, current.role);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      if (pushAccountScopeRef.current) {
+        const [previousRole, previousId] = pushAccountScopeRef.current.split(':');
+        if (previousId) void deactivatePushNotificationsForAccount(previousId, previousRole as 'admin' | 'pharmacist');
+        pushAccountScopeRef.current = null;
+      }
+      return;
+    }
+
+    const currentScope = `${user.role}:${user.id}`;
+    if (pushAccountScopeRef.current && pushAccountScopeRef.current !== currentScope) {
+      const [previousRole, previousId] = pushAccountScopeRef.current.split(':');
+      if (previousId) void deactivatePushNotificationsForAccount(previousId, previousRole as 'admin' | 'pharmacist');
+    }
+    pushAccountScopeRef.current = currentScope;
+    void registerPushNotificationsForAccount(user.id, user.role);
+
+    return () => {
+      if (pushAccountScopeRef.current === currentScope) {
+        pushAccountScopeRef.current = null;
+        void deactivatePushNotificationsForAccount(user.id, user.role);
+      }
+    };
+  }, [user?.id, user?.role]);
+
+  const refreshUnreadNotifications = async () => {
+    if (!user?.id || !user?.role) {
+      setUnreadNotifications(0);
+      setUnreadNotificationsError('');
+      return;
+    }
+    if (unreadCountInFlightRef.current) return;
+    unreadCountInFlightRef.current = true;
+    setUnreadNotificationsLoading(true);
+    setUnreadNotificationsError('');
+    const cacheKey = `${notificationCacheScope}:notifications:unread`;
+
+    const cached = await readLayoutCache<number>(cacheKey);
+    if (cached?.data !== undefined) setUnreadNotifications(cached.data);
+
+    try {
+      const count = await iocContainer.getDatabase().countUnreadNotificationsAsync();
+      setUnreadNotifications(count);
+      await writeLayoutCache(cacheKey, count);
+    } catch (error) {
+      setUnreadNotificationsError(error instanceof Error ? error.message : 'Unable to load unread notifications');
+    } finally {
+      unreadCountInFlightRef.current = false;
+      setUnreadNotificationsLoading(false);
+    }
+  };
 
   const value = useMemo<AppStateContextValue>(() => ({
     language,
@@ -554,7 +810,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     cartTotal: cartRef.current.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     cartCount: cartRef.current.reduce((sum, item) => sum + item.quantity, 0),
     notifications,
-    unreadNotifications: notifications.filter((item) => !item.read).length,
+    notificationsLoading,
+    notificationsLoadingMore,
+    notificationsError,
+    notificationsHasMore,
+    unreadNotifications,
+    unreadNotificationsLoading,
+    unreadNotificationsError,
+    offerInvalidationVersion,
+    orderInvalidationVersion,
+    refreshUnreadNotifications,
+    refreshNotifications,
+    loadMoreNotifications,
     markNotificationRead,
     orders,
     ordersLoading,
@@ -589,7 +856,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     cartMutating,
     activeLayout,
     setActiveLayout,
-  }), [language, cart, notifications, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating, activeLayout]);
+  }), [language, cart, notifications, notificationsLoading, notificationsLoadingMore, notificationsError, notificationsHasMore, unreadNotifications, unreadNotificationsLoading, unreadNotificationsError, offerInvalidationVersion, orderInvalidationVersion, orders, ordersLoading, ordersError, favoriteStores, favoriteProducts, cartMutating, activeLayout]);
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }
@@ -598,8 +865,4 @@ export function useAppState() {
   const context = useContext(AppStateContext);
   if (context === undefined) throw new Error('useAppState must be used within an AppStateProvider');
   return context;
-}
-
-function generateRequestKey() {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }

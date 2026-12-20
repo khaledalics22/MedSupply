@@ -6,9 +6,9 @@ import ProductCard from '../../components/product_card';
 import SearchBar from '../../components/search_bar';
 import { t, type LanguageCode } from '../../i18n';
 import { iocContainer } from '../../models/ioc_container';
+import { useAppState } from '../../state/app_state';
 import type { AlternativeSearchProduct, CatalogSearchProduct, SearchOffer } from '../../models/data_types';
 import { ProducerType, type Product } from '../../models/data_types';
-import { useAppState } from '../../state/app_state';
 import { APP_BACKGROUND, APP_HEADER_BACKGROUND, APP_SURFACE } from '../../styles/theme';
 
 export type SearchMode = 'offers' | 'products' | 'alternatives';
@@ -53,7 +53,7 @@ export default function UnifiedSearch({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const inFlightRef = useRef(false);
   const requestIdRef = useRef(0);
-  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct } = useAppState();
+  const { cart, addToCart, updateQuantity, favoriteProducts, toggleFavoriteProduct, offerInvalidationVersion } = useAppState();
   const isArabic = language === 'ar';
   const textDirection = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'right' : 'left';
@@ -158,7 +158,7 @@ export default function UnifiedSearch({
     };
     void load();
     return () => { active = false; };
-  }, [database, mode, debouncedQuery, offset, sourceProduct, refreshVersion]);
+  }, [database, mode, debouncedQuery, offset, sourceProduct, refreshVersion, offerInvalidationVersion]);
 
   const changeMode = (nextMode: SearchMode) => {
     setMode(nextMode);

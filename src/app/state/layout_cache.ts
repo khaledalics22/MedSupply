@@ -187,3 +187,17 @@ export function useLazyLayoutCache<T>(
 export function revalidateActiveLayout(layoutId: string, scope: string) {
   for (const callback of activeLayoutCallbacks.get(`${scope}:${layoutId}`) ?? []) callback();
 }
+
+export function clearLayoutCachePrefix(prefix: string, scope?: string) {
+  const scopedPrefix = scope ? `${scope}:${prefix}` : prefix;
+  for (const key of Array.from(memory.keys())) {
+    if (key.startsWith(scopedPrefix)) memory.delete(key);
+  }
+  for (const key of Array.from(inflight.keys())) {
+    if (key.startsWith(scopedPrefix)) inflight.delete(key);
+  }
+  void AsyncStorage.getAllKeys().then(async (keys) => {
+    const matches = keys.filter((key) => key.startsWith(storageKey(scopedPrefix)));
+    if (matches.length > 0) await AsyncStorage.multiRemove(matches);
+  }).catch(() => undefined);
+}

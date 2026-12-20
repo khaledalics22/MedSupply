@@ -43,6 +43,8 @@ export default function AdminLayout({
   onOffers,
   onImportFromExcel,
   onOrderSelected,
+  onNotifications,
+  unreadNotifications,
 }: {
   onManageOrders: (
     status?: "all" | "pending" | "confirmed" | "rejected" | "completed" | "cancelled",
@@ -56,6 +58,8 @@ export default function AdminLayout({
   onOffers: () => void;
   onImportFromExcel: () => void;
   onOrderSelected: (orderId: string) => void;
+  onNotifications: () => void;
+  unreadNotifications: number;
 }) {
   const { user } = useAuthState();
   const { language } = useAppState();
@@ -313,6 +317,19 @@ export default function AdminLayout({
           </Text>
         </View>
         <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.profileButton}
+            onPress={onNotifications}
+            accessibilityLabel={t("notifications", language)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+            {unreadNotifications > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.importButton}
             onPress={onImportFromExcel}

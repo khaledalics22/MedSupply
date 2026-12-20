@@ -37,4 +37,27 @@ export default StyleSheet.create({
     fontSize: 11,
     
   },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyTitle: {
+    color: '#1F2A37',
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 8,
+  },
+  retryButton: {
+    marginTop: 12,
+    borderRadius: 12,
+    backgroundColor: '#208AEF',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
 });

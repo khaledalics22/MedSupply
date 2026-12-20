@@ -15,7 +15,7 @@ const PAGE_SIZE = 25;
 
 export default function SpecialtyDetailLayout({ specialtyId, language, onBack, onProductSelected }: { specialtyId: string; language: LanguageCode; onBack: () => void; onProductSelected: (productId: string) => void }) {
   const database = iocContainer.getDatabase();
-  const { cart, addToCart, updateQuantity } = useAppState();
+  const { cart, addToCart, updateQuantity, offerInvalidationVersion } = useAppState();
   const [offers, setOffers] = useState<SearchOffer[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -54,7 +54,7 @@ export default function SpecialtyDetailLayout({ specialtyId, language, onBack, o
     };
     void load();
     return () => { active = false; };
-  }, [database, specialtyId, offset, refreshVersion]);
+  }, [database, specialtyId, offset, refreshVersion, offerInvalidationVersion]);
 
   const loadMore = () => {
     if (loading || loadingMore || inFlightRef.current || !hasMore) return;
