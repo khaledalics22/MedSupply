@@ -763,12 +763,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     pushAccountScopeRef.current = currentScope;
     void registerPushNotificationsForAccount(user.id, user.role);
+    const sessionRetry = setTimeout(() => {
+      if (pushUserRef.current?.id === user.id && pushUserRef.current.role === user.role) {
+        void registerPushNotificationsForAccount(user.id, user.role);
+      }
+    }, 1500);
 
     return () => {
-      if (pushAccountScopeRef.current === currentScope) {
-        pushAccountScopeRef.current = null;
-        void deactivatePushNotificationsForAccount(user.id, user.role);
-      }
+      clearTimeout(sessionRetry);
     };
   }, [user?.id, user?.role]);
 

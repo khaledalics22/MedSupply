@@ -35,6 +35,7 @@
     },
     "android": {
       "package": "com.khalidali11.MedSupply",
+      "googleServicesFile": "./google-services.json",
       "edgeToEdgeEnabled": false,
       "androidNavigationBar": {
         "backgroundColor": "#FFFFFF",
